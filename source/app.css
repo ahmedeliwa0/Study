@@ -25,7 +25,7 @@
 html,body{height:100%}
 body{
   margin:0;
-  font-family:"Cairo","Segoe UI",Tahoma,"Noto Naskh Arabic",system-ui,-apple-system,sans-serif;
+  font-family:"Noto Naskh Arabic","Noto Sans Arabic","Droid Arabic Naskh",Tahoma,"Segoe UI",system-ui,-apple-system,sans-serif;
   color:var(--ink);
   background:var(--paper);
   font-size:var(--fs);
@@ -45,13 +45,13 @@ textarea,input{outline:none; border:0; background:transparent}
   position:sticky; top:0; z-index:30;
   display:flex; align-items:center; gap:10px;
   padding:calc(var(--safe-t) + 10px) 14px 10px;
-  background:rgba(250,246,238,.86);
+  background:rgba(250,246,238,.97);
   backdrop-filter:saturate(180%) blur(14px);
   -webkit-backdrop-filter:saturate(180%) blur(14px);
   border-bottom:1px solid rgba(231,223,209,.7);
 }
 .topbar .grow{flex:1; min-width:0}
-.topbar h1{margin:0; font-size:1.22rem; font-weight:900; letter-spacing:-.2px; display:flex; align-items:center; gap:8px}
+.topbar h1{margin:0; font-size:1.22rem; font-weight:900; letter-spacing:-.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .topbar .sub{font-size:.74rem; color:var(--muted); font-weight:600; margin-top:-2px}
 .icon-btn{
   width:42px; height:42px; border-radius:14px; display:grid; place-items:center;
@@ -93,7 +93,7 @@ textarea,input{outline:none; border:0; background:transparent}
   overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical}
 .card .when{font-size:.76rem; color:var(--muted); font-weight:600; display:flex; align-items:center; gap:5px; margin-top:6px}
 .card .when svg{width:14px; height:14px}
-.bar{height:6px; border-radius:99px; background:#efe9dd; overflow:hidden; margin-top:12px}
+.bar{height:6px; border-radius:99px; background:#efe9dd; overflow:hidden; margin-top:12px; direction:rtl}
 .bar > i{display:block; height:100%; border-radius:99px; background:var(--accent); transition:width .35s}
 .card-foot{display:flex; align-items:center; gap:10px; margin-top:8px; font-size:.75rem; color:var(--muted); font-weight:600}
 .card-foot .dot{width:3px; height:3px; border-radius:99px; background:currentColor; opacity:.6}
@@ -160,7 +160,11 @@ textarea,input{outline:none; border:0; background:transparent}
   border:0; background:transparent; font-weight:700; font-size:.8rem; color:var(--ink-2);
   width:auto; max-width:130px; padding:0;
 }
-.chip.date{position:relative}
+.chip.date{position:relative; overflow:hidden}
+.ghost-date{
+  position:absolute; inset:0; width:100%; height:100%; opacity:0; border:0; padding:0;
+  font-size:16px; cursor:pointer;
+}
 
 .block{margin-top:22px}
 .block-head{display:flex; align-items:center; gap:9px; margin:0 2px 10px}
@@ -261,13 +265,6 @@ textarea,input{outline:none; border:0; background:transparent}
   background-size:var(--lh) var(--lh);
   background-position:0 6px;
 }
-.bg-dark{background:#16181c; color:#eceff3}
-.bg-dark .row{background:transparent; border-color:#262a31}
-.bg-dark .rows, .bg-dark .summary, .bg-dark .chip{background:#1c1f25; border-color:#2b3037; color:#e7ebf0}
-.bg-dark .row.sub{background:#191c21}
-.bg-dark .txt{color:#e7ebf0}
-.bg-dark .title-input{color:#f2f5f8}
-
 /* ---------- drawing ---------- */
 .draw-layer{position:fixed; inset:0; z-index:60; pointer-events:none}
 .draw-layer.on{pointer-events:auto}
@@ -332,6 +329,51 @@ textarea,input{outline:none; border:0; background:transparent}
 .seg{display:flex; gap:6px; background:#f4efe4; padding:4px; border-radius:12px}
 .seg button{flex:1; height:36px; border-radius:9px; font-size:.8rem; font-weight:700; color:var(--ink-2)}
 .seg button.on{background:#fff; box-shadow:var(--shadow-sm); color:var(--ink)}
+
+
+/* ---------- أجزاء الدرس ---------- */
+.parts{
+  display:flex; gap:8px; overflow-x:auto; padding:10px 14px 4px;
+  background:rgba(250,246,238,.98); backdrop-filter:blur(12px);
+  -webkit-backdrop-filter:blur(12px);
+  border-bottom:1px solid rgba(231,223,209,.6);
+  scrollbar-width:none;
+}
+.parts::-webkit-scrollbar{display:none}
+.pchip{
+  flex:none; display:inline-flex; align-items:center; gap:6px;
+  height:34px; padding:0 13px; border-radius:999px;
+  background:#fff; border:1px solid var(--line); color:var(--ink-2);
+  font-size:.8rem; font-weight:700; box-shadow:var(--shadow-sm);
+  max-width:62vw;
+}
+.pchip span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.pchip svg{width:14px; height:14px; flex:none}
+.pchip.on{background:var(--accent); border-color:var(--accent); color:#fff}
+.pchip.add{color:var(--accent-ink); background:transparent; border-style:dashed}
+.pchip .px{display:grid; place-items:center; width:20px; height:20px; border-radius:99px; background:rgba(255,255,255,.22); margin-inline-start:2px}
+.pchip .px svg{width:11px; height:11px}
+.tag{
+  font-size:.68rem; font-weight:800; color:var(--accent-ink); background:var(--accent-soft);
+  padding:1px 7px; border-radius:999px; margin-inline-start:6px;
+}
+
+/* ---------- الصوت ---------- */
+.audio{margin-top:12px}
+.audio-head{display:flex; gap:8px}
+.btn.rec{background:#fff; border-color:#e6cfcb; color:#a4342b; font-weight:800}
+.btn.rec.recording{background:#a4342b; border-color:#a4342b; color:#fff}
+.dot-rec{width:9px; height:9px; border-radius:99px; background:currentColor; display:inline-block}
+.recs{display:flex; flex-direction:column; gap:8px; margin-top:10px}
+.rec{
+  border:1px solid var(--line); border-radius:14px; padding:10px 12px; background:#fcfaf5;
+}
+.rec-top{display:flex; align-items:center; gap:8px; margin-bottom:6px}
+.rec-top b{font-size:.85rem; font-weight:700; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.rec-top small{font-size:.7rem; color:var(--muted); font-weight:600}
+.rec audio{width:100%; height:34px}
+.src-ic{background:#f1ece0; color:var(--ink-2)}
+.src-ic svg{width:14px; height:14px}
 
 /* ---------- ink ---------- */
 #ink{position:absolute; top:0; left:0; z-index:5; pointer-events:none; touch-action:none}

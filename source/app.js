@@ -5,15 +5,14 @@
    ============================================================ */
 
 const KEY = 'mzakra.v1';
-const APP_VER = '1.0';
+const APP_VER = '1.1';
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const BG_LIST = [
   { id:'lines', name:'سطور' },
   { id:'blank', name:'صفحة بيضاء' },
   { id:'grid',  name:'مربعات' },
   { id:'dots',  name:'نقاط' },
-  { id:'cream', name:'ورق مصفر' },
-  { id:'dark',  name:'ليلي' }
+  { id:'cream', name:'ورق مصفر' }
 ];
 const INK_COLORS = ['#1d1d1f','#c0392b','#1f5fa8','#2f6b53','#8e44ad','#e08a00'];
 
@@ -72,11 +71,14 @@ const ICON = {
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h9a5 5 0 010 10H8"/><path d="M8 6l-4 4 4 4"/></svg>',
   redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-9a5 5 0 000 10h5"/><path d="M16 6l4 4-4 4"/></svg>',
-  eraser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20l-4-4a2 2 0 010-3L12 5l7 7-6 6z"/><path d="M9 20h11"/></svg>',
+  eraser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 15.5l7-7a2.2 2.2 0 013.1 0l3.9 3.9a2.2 2.2 0 010 3.1L15 19H8.5l-4-4z"/><path d="M9 19l7.5-7.5"/></svg>',
   layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M7 13l5-5 5 5"/><path d="M4 4h16"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1.6 1.6"/><path d="M14 10.5a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1.6-1.6"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
   text: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 6h14M12 6v13M9 19h6"/></svg>'
 };
 
@@ -86,20 +88,50 @@ let route = { name: 'list', id: null };
 let saveTimer = null;
 
 function blankState(){
-  return { v: 1, prefs: { bg: 'lines', fs: 1 }, lessons: [] };
+  return { v: 2, prefs: { bg: 'lines', fs: 1 }, lessons: [] };
+}
+function normalizePart(p){
+  p = p || {};
+  p.id = p.id || uid();
+  p.title = typeof p.title === 'string' ? p.title : '';
+  p.headings = Array.isArray(p.headings) ? p.headings : [];
+  p.steps = Array.isArray(p.steps) ? p.steps : [];
+  p.summary = typeof p.summary === 'string' ? p.summary : '';
+  p.audio = Array.isArray(p.audio) ? p.audio.filter(a => a && a.data) : [];
+  p.headings.forEach(h => { h.id = h.id || uid(); h.text = h.text || ''; h.done = !!h.done; h.sub = !!h.sub; });
+  p.steps.forEach(s => { s.id = s.id || uid(); s.text = s.text || ''; s.done = !!s.done; });
+  p.audio.forEach(a => {
+    a.id = a.id || uid();
+    a.name = a.name || 'تسجيل صوتي';
+    a.dur = a.dur || 0;
+    a.at = a.at || Date.now();
+  });
+  return p;
 }
 function normalizeLesson(l){
+  l = l || {};
   l.id = l.id || uid();
   l.title = typeof l.title === 'string' ? l.title : '';
   l.date = l.date || todayISO();
-  l.headings = Array.isArray(l.headings) ? l.headings : [];
-  l.steps = Array.isArray(l.steps) ? l.steps : [];
-  l.summary = typeof l.summary === 'string' ? l.summary : '';
+  l.sources = Array.isArray(l.sources) ? l.sources.map(x => ({ id: (x && x.id) || uid(), text: (x && x.text) || '' })) : [];
+  // النسخ القديمة (1.0) كانت بعناوين وخطوات وملخص على مستوى الدرس نفسه:
+  // بنحوّلها لـ«الجزء الأول» عشان بياناته تفضل زي ما هي
+  if (!Array.isArray(l.parts) || !l.parts.length){
+    l.__migrated = true;
+    l.parts = [normalizePart({
+      title: 'الجزء الأول',
+      headings: l.headings,
+      steps: l.steps,
+      summary: l.summary,
+      audio: l.audio
+    })];
+  } else {
+    l.parts = l.parts.map(normalizePart);
+  }
+  delete l.headings; delete l.steps; delete l.summary; delete l.audio;
   l.strokes = Array.isArray(l.strokes) ? l.strokes : [];
   l.created = l.created || Date.now();
   l.updated = l.updated || l.created;
-  l.headings.forEach(h => { h.id = h.id || uid(); h.text = h.text || ''; h.done = !!h.done; h.sub = !!h.sub; });
-  l.steps.forEach(s => { s.id = s.id || uid(); s.text = s.text || ''; s.done = !!s.done; });
   return l;
 }
 function loadState(){
@@ -110,7 +142,9 @@ function loadState(){
     const base = blankState();
     s.prefs = Object.assign(base.prefs, s.prefs || {});
     s.lessons = Array.isArray(s.lessons) ? s.lessons.map(normalizeLesson) : [];
-    s.v = 1;
+    s.__migrated = s.lessons.some(l => l.__migrated);
+    s.lessons.forEach(l => { delete l.__migrated; });
+    s.v = 2;
     return s;
   } catch (e) {
     return blankState();
@@ -135,9 +169,20 @@ function lessonById(id){ return state.lessons.find(l => l.id === id) || null; }
 function touch(l){ l.updated = Date.now(); }
 
 function progressOf(l){
-  const total = l.headings.length + l.steps.length;
-  const done = l.headings.filter(h => h.done).length + l.steps.filter(s => s.done).length;
+  let total = 0, done = 0;
+  (l.parts || []).forEach(p => {
+    total += p.headings.length + p.steps.length;
+    done += p.headings.filter(h => h.done).length + p.steps.filter(s => s.done).length;
+  });
   return { total, done, pct: total ? Math.round(done / total * 100) : 0 };
+}
+function fmtDur(sec){
+  sec = Math.round(sec || 0);
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+function allAudio(l){
+  return (l.parts || []).reduce((n, p) => n + (p.audio ? p.audio.length : 0), 0);
 }
 
 /* ---------- toast ---------- */
@@ -207,17 +252,20 @@ function lessonCard(l){
   const p = progressOf(l);
   const card = el('button', { class: 'card', 'data-id': l.id });
   const done = p.total > 0 && p.done === p.total;
+  const hasSummary = l.parts.some(x => x.summary.trim());
   card.innerHTML =
     (done ? '<span class="done-badge">خلص</span>' : '') +
     '<div class="card-top"><h2>' + esc(l.title || 'درس من غير عنوان') + '</h2></div>' +
-    '<div class="when">' + ICON.cal + '<span>' + esc(fmtDate(l.date)) + '</span></div>' +
+    '<div class="when">' + ICON.cal + '<span>' + esc(fmtDate(l.date)) + '</span>' +
+      (l.parts.length > 1 ? '<span class="tag">' + l.parts.length + ' أجزاء</span>' : '') +
+    '</div>' +
     (p.total ? '<div class="bar"><i style="width:' + p.pct + '%"></i></div>' : '') +
     '<div class="card-foot">' +
       '<span>' + (p.total ? p.done + ' من ' + p.total + ' خلصوا' : 'لسه فاضي') + '</span>' +
       '<span class="dot"></span>' +
-      '<span>' + (l.strokes.length ? 'فيه رسم' : 'من غير رسم') + '</span>' +
+      '<span>' + (l.sources.length ? l.sources.length + ' مصدر' : 'من غير مصادر') + '</span>' +
       '<span class="marks" style="margin-inline-start:auto">' +
-        (l.headings.length ? ICON.book : '') + (l.summary ? ICON.note : '') +
+        (allAudio(l) ? ICON.mic : '') + (l.strokes.length ? ICON.pen : '') + (hasSummary ? ICON.note : '') +
       '</span>' +
     '</div>';
   card.addEventListener('click', () => go('lesson', l.id));
@@ -289,9 +337,8 @@ function newLesson(){
     id: uid(),
     title: '',
     date: todayISO(),
-    headings: [{ id: uid(), text: '', done: false, sub: false }],
-    steps: [],
-    summary: '',
+    sources: [],
+    parts: [{ id: uid(), title: 'الجزء الأول', headings: [{ id: uid(), text: '', done: false, sub: false }], steps: [], summary: '', audio: [] }],
     strokes: [],
     created: Date.now(),
     updated: Date.now()
@@ -307,20 +354,39 @@ function createDemoLesson(){
     id: uid(),
     title: 'مثال: قانون أوم',
     date: todayISO(),
-    headings: [
-      { id: uid(), text: 'المقاومة الكهربية', done: false, sub: false },
-      { id: uid(), text: 'تعريف المقاومة ووحدة قياسها', done: false, sub: true },
-      { id: uid(), text: 'قانون أوم', done: false, sub: false },
-      { id: uid(), text: 'العلاقة بين الجهد والتيار', done: false, sub: true },
-      { id: uid(), text: 'المقاومات على التوالي والتوازي', done: false, sub: false }
+    sources: [
+      { id: uid(), text: 'الكتاب — فصل الكهربية، صفحة ٤٥' },
+      { id: uid(), text: 'ملزمة المحاضرة الرابعة' }
     ],
-    steps: [
-      { id: uid(), text: 'أقرا العنوان مرة وأكتب اللي فاكره من الأول', done: false },
-      { id: uid(), text: 'أفكك العنوان لعناصره وأسأل نفسي: إيه اللي محتاجه عشان أفهمه؟', done: false },
-      { id: uid(), text: 'أذاكر كل عنوان فرعي وأقفل الكتاب وأشرحه لنفسي', done: false },
-      { id: uid(), text: 'أحل مسألتين على القانون', done: false }
+    parts: [
+      {
+        id: uid(), title: 'الجزء الأول: التعريفات',
+        headings: [
+          { id: uid(), text: 'المقاومة الكهربية', done: false, sub: false },
+          { id: uid(), text: 'تعريف المقاومة ووحدة قياسها', done: false, sub: true },
+          { id: uid(), text: 'قانون أوم', done: false, sub: false },
+          { id: uid(), text: 'العلاقة بين الجهد والتيار', done: false, sub: true }
+        ],
+        steps: [
+          { id: uid(), text: 'أقرا العنوان مرة وأكتب اللي فاكره من الأول', done: false },
+          { id: uid(), text: 'أفكك العنوان لعناصره وأسأل نفسي: إيه اللي محتاجه عشان أفهمه؟', done: false }
+        ],
+        summary: 'المقاومة هي معارضة المادة لمرور التيار، ووحدة قياسها الأوم. قانون أوم: الجهد = التيار × المقاومة.',
+        audio: []
+      },
+      {
+        id: uid(), title: 'الجزء التاني: المسائل',
+        headings: [
+          { id: uid(), text: 'المقاومات على التوالي والتوازي', done: false, sub: false },
+          { id: uid(), text: 'مسائل محلولة', done: false, sub: false }
+        ],
+        steps: [
+          { id: uid(), text: 'أحل مسألتين على القانون وأقفل الكتاب وأعيدهم', done: false }
+        ],
+        summary: '',
+        audio: []
+      }
     ],
-    summary: 'المقاومة هي معارضة المادة لمرور التيار، ووحدة قياسها الأوم. قانون أوم: الجهد = التيار × المقاومة. وكل ما المقاومة تزيد والتيار ثابت، الجهد يزيد.',
     strokes: [],
     created: Date.now(),
     updated: Date.now()
@@ -351,6 +417,9 @@ function blockHead(iconSvg, title, hint, countId){
 }
 
 function renderLesson(app, l){
+  if (!route.partId || !l.parts.some(p => p.id === route.partId)) route.partId = l.parts[0].id;
+  let part = l.parts.find(p => p.id === route.partId) || l.parts[0];
+
   const bar = el('header', { class: 'topbar' });
   bar.innerHTML =
     '<button class="icon-btn" id="backBtn" aria-label="رجوع">' + ICON.back + '</button>' +
@@ -359,6 +428,10 @@ function renderLesson(app, l){
     '<span class="saved-pill" id="savedPill">محفوظ</span>' +
     '<button class="icon-btn" id="menuBtn" aria-label="خيارات">' + ICON.more + '</button>';
   app.appendChild(bar);
+
+  /* ---- أجزاء الدرس ---- */
+  const partsBar = el('div', { class: 'parts', id: 'partsBar' });
+  app.appendChild(partsBar);
 
   const main = el('main', { class: 'screen', id: 'scroller' });
   const page = el('div', { class: 'page', id: 'page' });
@@ -378,47 +451,57 @@ function renderLesson(app, l){
 
   const meta = el('div', { class: 'meta-row' });
   const dateChip = el('label', { class: 'chip date' });
-  dateChip.innerHTML = ICON.cal;
-  const dateInput = el('input', { type: 'date', id: 'dateInput' });
+  dateChip.innerHTML = ICON.cal + '<span id="datePretty">' + esc(fmtDate(l.date)) + '</span>';
+  const dateInput = el('input', { type: 'date', id: 'dateInput', class: 'ghost-date', 'aria-label': 'تاريخ الدرس' });
   dateInput.value = l.date || todayISO();
-  const pretty = el('span', { id: 'datePretty', text: fmtDate(dateInput.value) });
   dateInput.addEventListener('change', () => {
-    l.date = dateInput.value; touch(l); persist(true);
-    pretty.textContent = fmtDate(l.date);
+    l.date = dateInput.value || todayISO(); touch(l); persist(true);
+    const pretty = $('#datePretty', dateChip);
+    if (pretty) pretty.textContent = fmtDate(l.date);
+    if (window.__refreshCounts) window.__refreshCounts();
   });
   dateChip.appendChild(dateInput);
+  dateChip.addEventListener('click', () => { try { dateInput.showPicker && dateInput.showPicker(); } catch (e) {} });
   meta.appendChild(dateChip);
-  meta.appendChild(pretty);
   head.appendChild(meta);
   paper.appendChild(head);
 
-  /* ---- headings ---- */
+  /* ---- المصادر ---- */
+  const srcBlock = el('section', { class: 'block' });
+  srcBlock.appendChild(blockHead(ICON.link, 'مصادر الدرس', 'اللي هتذاكر منه: كتاب، صفحة، فيديو، ملزمة', 'srcCount'));
+  const srcRows = el('div', { class: 'rows', id: 'srcRows' });
+  srcBlock.appendChild(srcRows);
+  paper.appendChild(srcBlock);
+
+  /* ---- العناوين ---- */
   const hBlock = el('section', { class: 'block' });
   hBlock.appendChild(blockHead(ICON.book, 'العناوين', 'الرئيسية والفرعية زي ما هي في الدرس', 'hCount'));
   const hRows = el('div', { class: 'rows', id: 'hRows' });
   hBlock.appendChild(hRows);
   paper.appendChild(hBlock);
 
-  /* ---- steps ---- */
+  /* ---- الخطوات ---- */
   const sBlock = el('section', { class: 'block' });
   sBlock.appendChild(blockHead(ICON.steps, 'خطوات المذاكرة', 'الخطوات اللي هتمشي عليها انت', 'sCount'));
   const sRows = el('div', { class: 'rows', id: 'sRows' });
   sBlock.appendChild(sRows);
   paper.appendChild(sBlock);
 
-  /* ---- summary ---- */
+  /* ---- الملخص + الصوت ---- */
   const sumBlock = el('section', { class: 'block', id: 'sumBlock' });
   sumBlock.appendChild(blockHead(ICON.note, 'الملخص', 'ملخص الدرس بطريقتك في الآخر', 'sumCount'));
   const sumWrap = el('div', { class: 'summary' });
   const sum = el('textarea', { id: 'summaryInput', placeholder: 'اكتب هنا ملخص الدرس بكلامك انت…' });
-  sum.value = l.summary;
+  sum.value = part.summary;
   sum.addEventListener('input', () => {
-    l.summary = sum.value; touch(l); persist();
+    part.summary = sum.value; touch(l); persist();
     autosize(sum);
-    $('#sumCount').textContent = l.summary.trim() ? (l.summary.trim().split(/\s+/).length + ' كلمة') : '';
+    $('#sumCount').textContent = part.summary.trim() ? (part.summary.trim().split(/\s+/).length + ' كلمة') : '';
   });
   sumWrap.appendChild(sum);
   sumBlock.appendChild(sumWrap);
+  const audioBox = el('div', { class: 'audio' });
+  sumBlock.appendChild(audioBox);
   paper.appendChild(sumBlock);
 
   const foot = el('div', { class: 'lesson-foot', id: 'lessonFoot' });
@@ -445,39 +528,141 @@ function renderLesson(app, l){
   dock.appendChild(drawBtn); dock.appendChild(bgBtn); dock.appendChild(sumBtn);
   app.appendChild(dock);
 
+  /* ---- أشرطة الأجزاء ---- */
+  function paintParts(){
+    partsBar.innerHTML = '';
+    l.parts.forEach((p, i) => {
+      const active = p.id === part.id;
+      const chip = el('button', { class: 'pchip' + (active ? ' on' : ''), 'data-id': p.id });
+      chip.innerHTML = '<span>' + esc(p.title || ('الجزء ' + (i + 1))) + '</span>' +
+        (active && l.parts.length > 1 ? '<i class="px" data-act="del" aria-label="امسح الجزء">' + ICON.close + '</i>' : '');
+      chip.addEventListener('click', e => {
+        const del = e.target.closest('[data-act="del"]');
+        if (del){
+          e.stopPropagation();
+          if (l.parts.length < 2) return;
+          const idx = l.parts.indexOf(p);
+          l.parts.splice(idx, 1);
+          touch(l); persist(true);
+          route.partId = l.parts[Math.max(0, idx - 1)].id;
+          render(); window.scrollTo(0, 0);
+          toast('اتمسح «' + (p.title || 'جزء') + '»', { label: 'تراجع', run: () => { l.parts.splice(idx, 0, p); touch(l); persist(true); render(); } });
+          return;
+        }
+        if (active){ renamePart(p); return; }
+        route.partId = p.id;
+        render();
+        window.scrollTo(0, 0);
+      });
+      partsBar.appendChild(chip);
+    });
+    const add = el('button', { class: 'pchip add', id: 'addPart' });
+    add.innerHTML = ICON.plus + '<span>جزء</span>';
+    add.addEventListener('click', () => {
+      const np = normalizePart({ title: 'الجزء ' + (l.parts.length + 1) });
+      np.headings = [{ id: uid(), text: '', done: false, sub: false }];
+      l.parts.push(np); touch(l); persist(true);
+      route.partId = np.id; render(); window.scrollTo(0, 0);
+      setTimeout(() => renamePart(np), 80);
+    });
+    partsBar.appendChild(add);
+  }
+
+  function renamePart(p){
+    let name = null;
+    try { name = window.prompt('اسم الجزء', p.title || ''); } catch (e) { name = null; }
+    if (name == null) return;
+    p.title = name.trim() || p.title;
+    touch(l); persist(true); render();
+  }
+
   /* ---- rows ---- */
+  function paintSources(){
+    srcRows.innerHTML = '';
+    l.sources.forEach(s => srcRows.appendChild(sourceRow(l, s, paintSources)));
+    const add = el('button', { class: 'add-row', id: 'addSource' });
+    add.innerHTML = ICON.plus + '<span>مصدر</span>';
+    add.addEventListener('click', () => {
+      const s = { id: uid(), text: '' };
+      l.sources.push(s); touch(l); persist(); paintSources();
+      focusRow(s.id);
+    });
+    srcRows.appendChild(add);
+    autosizeAll(srcRows);
+    refreshCounts();
+  }
   function paintHeadings(){
     hRows.innerHTML = '';
-    l.headings.forEach(h => hRows.appendChild(headingRow(l, h, paintHeadings)));
+    part.headings.forEach(h => hRows.appendChild(headingRow(l, part, h, paintHeadings)));
     const addMain = el('button', { class: 'add-row', id: 'addMain' });
     addMain.innerHTML = ICON.plus + '<span>عنوان رئيسي</span>';
     addMain.addEventListener('click', () => {
       const h = { id: uid(), text: '', done: false, sub: false };
-      l.headings.push(h); touch(l); persist(); paintHeadings();
+      part.headings.push(h); touch(l); persist(); paintHeadings();
       focusRow(h.id);
     });
     hRows.appendChild(addMain);
     autosizeAll(hRows);
-    refreshCounts(l);
+    refreshCounts();
   }
   function paintSteps(){
     sRows.innerHTML = '';
-    l.steps.forEach((s, i) => sRows.appendChild(stepRow(l, s, i, paintSteps)));
+    part.steps.forEach((s, i) => sRows.appendChild(stepRow(l, part, s, i, paintSteps)));
     const addStep = el('button', { class: 'add-row', id: 'addStep' });
     addStep.innerHTML = ICON.plus + '<span>خطوة جديدة</span>';
     addStep.addEventListener('click', () => {
       const s = { id: uid(), text: '', done: false };
-      l.steps.push(s); touch(l); persist(); paintSteps();
+      part.steps.push(s); touch(l); persist(); paintSteps();
       focusRow(s.id);
     });
     sRows.appendChild(addStep);
     autosizeAll(sRows);
-    refreshCounts(l);
+    refreshCounts();
   }
 
+  function paintAudio(){
+    audioBox.innerHTML = '';
+    const head2 = el('div', { class: 'audio-head' });
+    const recBtn = el('button', { class: 'btn rec', id: 'recBtn' });
+    recBtn.innerHTML = '<span class="dot-rec"></span> تسجيل صوتي';
+    recBtn.addEventListener('click', () => {
+      if (recState){ try { recState.mr.stop(); } catch (e) {} return; }
+      startRec(part, l, paintAudio);
+    });
+    const fileBtn = el('button', { class: 'btn ghost', id: 'audioFileBtn' });
+    fileBtn.innerHTML = ICON.up + '<span>ملف صوتي</span>';
+    fileBtn.addEventListener('click', () => addAudioFile(part, l, paintAudio));
+    head2.appendChild(recBtn); head2.appendChild(fileBtn);
+    audioBox.appendChild(head2);
+
+    if (part.audio.length){
+      const list = el('div', { class: 'recs' });
+      part.audio.forEach(a => {
+        const row = el('div', { class: 'rec' });
+        const nm = el('div', { class: 'rec-top' });
+        nm.innerHTML = '<b>' + esc(a.name || 'تسجيل') + '</b>' +
+          '<small>' + (a.dur ? fmtDur(a.dur) + ' · ' : '') + esc(fmtWhen(a.at)) + '</small>';
+        const del = el('button', { class: 'mini', 'aria-label': 'امسح التسجيل' }, ICON.trash);
+        del.addEventListener('click', () => {
+          const idx = part.audio.indexOf(a);
+          part.audio.splice(idx, 1); touch(l); persist(true); paintAudio();
+          toast('اتمسح التسجيل', { label: 'تراجع', run: () => { part.audio.splice(idx, 0, a); touch(l); persist(true); paintAudio(); } });
+        });
+        nm.appendChild(del);
+        const au = el('audio', { controls: 'controls', preload: 'none', src: a.data });
+        row.appendChild(nm); row.appendChild(au);
+        list.appendChild(row);
+      });
+      audioBox.appendChild(list);
+    }
+  }
+
+  paintParts();
+  paintSources();
   paintHeadings();
   paintSteps();
-  refreshCounts(l);
+  paintAudio();
+  refreshCounts();
   autosize(sum);
   requestAnimationFrame(() => { autosize(title); autosizeAll(paper); });
 
@@ -485,18 +670,20 @@ function renderLesson(app, l){
   $('#backBtn', bar).addEventListener('click', () => go('list'));
   $('#menuBtn', bar).addEventListener('click', () => openLessonMenu(l));
 
-  function refreshCounts(ll){
-    const hDone = ll.headings.filter(h => h.done).length;
-    const sDone = ll.steps.filter(s => s.done).length;
+  function refreshCounts(){
+    const hDone = part.headings.filter(h => h.done).length;
+    const sDone = part.steps.filter(s => s.done).length;
     const hc = $('#hCount'), sc = $('#sCount'), sm = $('#sumCount'), sub = $('#barSub'), ft = $('#lessonFoot');
-    if (hc) hc.textContent = ll.headings.length ? (hDone + ' من ' + ll.headings.length) : '';
-    if (sc) sc.textContent = ll.steps.length ? (sDone + ' من ' + ll.steps.length) : '';
-    if (sm) sm.textContent = ll.summary.trim() ? (ll.summary.trim().split(/\s+/).length + ' كلمة') : '';
-    const p = progressOf(ll);
-    if (sub) sub.textContent = fmtDate(ll.date) + (p.total ? ' · ' + p.pct + '٪ خلص' : '');
-    if (ft) ft.textContent = 'آخر تعديل ' + fmtWhen(ll.updated);
+    const srcc = $('#srcCount');
+    if (srcc) srcc.textContent = l.sources.length ? (l.sources.length + '') : '';
+    if (hc) hc.textContent = part.headings.length ? (hDone + ' من ' + part.headings.length) : '';
+    if (sc) sc.textContent = part.steps.length ? (sDone + ' من ' + part.steps.length) : '';
+    if (sm) sm.textContent = part.summary.trim() ? (part.summary.trim().split(/\s+/).length + ' كلمة') : '';
+    const p = progressOf(l);
+    if (sub) sub.textContent = fmtDate(l.date) + ' · ' + (l.parts.length > 1 ? l.parts.length + ' أجزاء · ' : '') + p.pct + '٪ خلص';
+    if (ft) ft.textContent = 'آخر تعديل ' + fmtWhen(l.updated) + ' · الإصدار ' + APP_VER;
   }
-  window.__refreshCounts = () => refreshCounts(l);
+  window.__refreshCounts = refreshCounts;
 }
 
 function focusRow(id){
@@ -506,7 +693,36 @@ function focusRow(id){
   if (ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
 }
 
-function headingRow(l, h, repaint){
+function sourceRow(l, s, repaint){
+  const row = el('div', { class: 'row', 'data-id': s.id });
+  const ic = el('span', { class: 'num src-ic' }, ICON.link);
+  const ta = el('textarea', { class: 'txt', rows: '1', placeholder: 'مثال: الكتاب صفحة ٤٥، أو لينك فيديو' });
+  ta.value = s.text;
+  const acts = el('div', { class: 'acts' });
+  const del = el('button', { class: 'mini', 'aria-label': 'امسح' }, ICON.trash);
+  del.addEventListener('click', () => {
+    const idx = l.sources.indexOf(s);
+    if (idx < 0) return;
+    l.sources.splice(idx, 1); touch(l); persist(); repaint();
+    toast('اتمسح المصدر', { label: 'تراجع', run: () => { l.sources.splice(idx, 0, s); touch(l); persist(); repaint(); } });
+  });
+  acts.appendChild(del);
+  ta.addEventListener('input', () => { s.text = ta.value; touch(l); persist(); autosize(ta); });
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey){
+      e.preventDefault();
+      const idx = l.sources.indexOf(s);
+      const ns = { id: uid(), text: '' };
+      l.sources.splice(idx + 1, 0, ns); touch(l); persist(); repaint();
+      focusRow(ns.id);
+    }
+  });
+  row.appendChild(ic); row.appendChild(ta); row.appendChild(acts);
+  requestAnimationFrame(() => autosize(ta));
+  return row;
+}
+
+function headingRow(l, part, h, repaint){
   const row = el('div', { class: 'row' + (h.sub ? ' sub' : '') + (h.done ? ' done' : ''), 'data-id': h.id });
   const chk = el('button', { class: 'check' + (h.done ? ' on' : ''), 'aria-label': 'خلص' }, ICON.check);
   const ta = el('textarea', { class: 'txt', rows: '1', placeholder: h.sub ? 'عنوان فرعي' : 'عنوان رئيسي' });
@@ -515,29 +731,29 @@ function headingRow(l, h, repaint){
   if (!h.sub){
     const b = el('button', { class: 'mini', 'data-act': 'sub', 'aria-label': 'أضف فرعي' }, ICON.plus);
     b.addEventListener('click', () => {
-      const idx = l.headings.indexOf(h);
+      const idx = part.headings.indexOf(h);
       let at = idx + 1;
-      while (at < l.headings.length && l.headings[at].sub) at++;
+      while (at < part.headings.length && part.headings[at].sub) at++;
       const nh = { id: uid(), text: '', done: false, sub: true };
-      l.headings.splice(at, 0, nh); touch(l); persist(); repaint();
+      part.headings.splice(at, 0, nh); touch(l); persist(); repaint();
       focusRow(nh.id);
     });
     acts.appendChild(b);
   }
   const del = el('button', { class: 'mini', 'data-act': 'del', 'aria-label': 'امسح' }, ICON.trash);
   del.addEventListener('click', () => {
-    const idx = l.headings.indexOf(h);
+    const idx = part.headings.indexOf(h);
     if (idx < 0) return;
     const removed = [h];
     if (!h.sub){
       let j = idx + 1;
-      while (j < l.headings.length && l.headings[j].sub){ removed.push(l.headings[j]); j++; }
+      while (j < part.headings.length && part.headings[j].sub){ removed.push(part.headings[j]); j++; }
     }
-    l.headings.splice(idx, removed.length);
+    part.headings.splice(idx, removed.length);
     touch(l); persist(); repaint();
     toast(removed.length > 1 ? 'اتمسح عنوان و' + (removed.length - 1) + ' فرعي' : 'اتمسح العنوان', {
       label: 'تراجع',
-      run: () => { l.headings.splice(idx, 0, ...removed); touch(l); persist(); repaint(); }
+      run: () => { part.headings.splice(idx, 0, ...removed); touch(l); persist(); repaint(); }
     });
   });
   acts.appendChild(del);
@@ -553,9 +769,9 @@ function headingRow(l, h, repaint){
   ta.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey){
       e.preventDefault();
-      const idx = l.headings.indexOf(h);
+      const idx = part.headings.indexOf(h);
       const nh = { id: uid(), text: '', done: false, sub: h.sub };
-      l.headings.splice(idx + 1, 0, nh); touch(l); persist(); repaint();
+      part.headings.splice(idx + 1, 0, nh); touch(l); persist(); repaint();
       focusRow(nh.id);
     }
     if (e.key === 'Backspace' && !ta.value){
@@ -570,7 +786,7 @@ function headingRow(l, h, repaint){
   return row;
 }
 
-function stepRow(l, s, i, repaint){
+function stepRow(l, part, s, i, repaint){
   const row = el('div', { class: 'row' + (s.done ? ' done' : ''), 'data-id': s.id });
   const num = el('span', { class: 'num', text: String(i + 1) });
   const chk = el('button', { class: 'check' + (s.done ? ' on' : ''), 'aria-label': 'خلصت' }, ICON.check);
@@ -579,10 +795,10 @@ function stepRow(l, s, i, repaint){
   const acts = el('div', { class: 'acts' });
   const del = el('button', { class: 'mini', 'aria-label': 'امسح' }, ICON.trash);
   del.addEventListener('click', () => {
-    const idx = l.steps.indexOf(s);
+    const idx = part.steps.indexOf(s);
     if (idx < 0) return;
-    l.steps.splice(idx, 1); touch(l); persist(); repaint();
-    toast('اتمسحت الخطوة', { label: 'تراجع', run: () => { l.steps.splice(idx, 0, s); touch(l); persist(); repaint(); } });
+    part.steps.splice(idx, 1); touch(l); persist(); repaint();
+    toast('اتمسحت الخطوة', { label: 'تراجع', run: () => { part.steps.splice(idx, 0, s); touch(l); persist(); repaint(); } });
   });
   acts.appendChild(del);
 
@@ -597,9 +813,9 @@ function stepRow(l, s, i, repaint){
   ta.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey){
       e.preventDefault();
-      const idx = l.steps.indexOf(s);
+      const idx = part.steps.indexOf(s);
       const ns = { id: uid(), text: '', done: false };
-      l.steps.splice(idx + 1, 0, ns); touch(l); persist(); repaint();
+      part.steps.splice(idx + 1, 0, ns); touch(l); persist(); repaint();
       focusRow(ns.id);
     }
     if (e.key === 'Backspace' && !ta.value){
@@ -677,6 +893,7 @@ function openDraw(l){
   let last = null;
 
   page.classList.add('drawing');
+  document.body.classList.add('is-drawing');
   paintInk(l);
   c.classList.add('active');
 
@@ -747,6 +964,7 @@ function openDraw(l){
   function closeDraw(){
     drawState.on = false;
     page.classList.remove('drawing');
+    document.body.classList.remove('is-drawing');
     c.classList.remove('active');
     tools.remove();
     paintInk(l);
@@ -811,6 +1029,93 @@ function openDraw(l){
     }
     if (changed){ touch(l); persist(); paintInk(l); }
   }
+}
+
+/* ============================================================
+   التسجيل الصوتي في الملخص
+   ============================================================ */
+let recState = null;
+const MAX_AUDIO = 2400000; // ~1.8 ميجا للصوت الواحد، عشان مساحة الحفظ على الجهاز
+
+function pickAudioMime(){
+  if (!window.MediaRecorder) return '';
+  const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (let i = 0; i < list.length; i++){
+    try { if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) {}
+  }
+  return '';
+}
+
+async function startRec(part, l, repaint){
+  if (recState) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){
+    toast('التسجيل مش متاح هنا — استخدم «ملف صوتي»');
+    return;
+  }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { toast('محتاج إذن الميكروفون عشان تسجّل'); return; }
+
+  const mime = pickAudioMime();
+  const opts = mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined;
+  let mr;
+  try { mr = new MediaRecorder(stream, opts); } catch (e) { mr = new MediaRecorder(stream); }
+  const chunks = [];
+  const startedAt = Date.now();
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop = () => {
+    try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    clearInterval(recState && recState.timer);
+    const dur = Math.round((Date.now() - startedAt) / 1000);
+    recState = null;
+    const blob = new Blob(chunks, { type: mime || 'audio/webm' });
+    const fr = new FileReader();
+    fr.onload = () => {
+      const data = String(fr.result);
+      if (data.length > MAX_AUDIO){ toast('التسجيل طويل أوي — سجّل حتة أقصر'); }
+      else {
+        part.audio.push({ id: uid(), name: 'تسجيل ' + (part.audio.length + 1), data: data, dur: dur, at: Date.now() });
+        touch(l); persist(true);
+      }
+      repaint();
+    };
+    fr.readAsDataURL(blob);
+  };
+  mr.start();
+
+  const btn = $('#recBtn');
+  const tick = () => {
+    const sec = Math.round((Date.now() - startedAt) / 1000);
+    if (btn) btn.innerHTML = '<span class="dot-rec"></span> وقف التسجيل · ' + fmtDur(sec);
+    if (sec >= 300) { try { mr.stop(); } catch (e) {} }
+  };
+  recState = { mr: mr, startedAt: startedAt, timer: setInterval(tick, 500) };
+  if (btn) btn.classList.add('recording');
+  tick();
+}
+
+function addAudioFile(part, l, repaint){
+  const input = el('input', { type: 'file', accept: 'audio/*', style: 'display:none' });
+  input.addEventListener('change', () => {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    if (f.size > MAX_AUDIO * 0.75){ toast('الملف كبير — خليه أقل من حوالي ١.٨ ميجا'); return; }
+    const fr = new FileReader();
+    fr.onload = () => {
+      part.audio.push({
+        id: uid(),
+        name: (f.name || 'تسجيل').replace(/\.[^.]+$/, ''),
+        data: String(fr.result),
+        dur: 0,
+        at: Date.now()
+      });
+      touch(l); persist(true); repaint();
+    };
+    fr.readAsDataURL(f);
+  });
+  document.body.appendChild(input);
+  input.click();
+  setTimeout(() => input.remove(), 2000);
 }
 
 /* ============================================================
@@ -909,15 +1214,28 @@ function lessonToText(l){
   const out = [];
   out.push(l.title || 'درس من غير عنوان');
   out.push(fmtDate(l.date));
-  out.push('');
-  out.push('— العناوين —');
-  l.headings.forEach(h => out.push((h.done ? '[x] ' : '[ ] ') + (h.sub ? '   - ' : '• ') + h.text));
-  out.push('');
-  out.push('— الخطوات —');
-  l.steps.forEach((s, i) => out.push((s.done ? '[x] ' : '[ ] ') + (i + 1) + '. ' + s.text));
-  out.push('');
-  out.push('— الملخص —');
-  out.push(l.summary || '');
+  if (l.sources.length){
+    out.push('');
+    out.push('— المصادر —');
+    l.sources.forEach(s => out.push('• ' + s.text));
+  }
+  l.parts.forEach((p, pi) => {
+    out.push('');
+    out.push('=== ' + (p.title || ('الجزء ' + (pi + 1))) + ' ===');
+    out.push('');
+    out.push('— العناوين —');
+    p.headings.forEach(h => out.push((h.done ? '[x] ' : '[ ] ') + (h.sub ? '   - ' : '• ') + h.text));
+    out.push('');
+    out.push('— الخطوات —');
+    p.steps.forEach((s, i) => out.push((s.done ? '[x] ' : '[ ] ') + (i + 1) + '. ' + s.text));
+    out.push('');
+    out.push('— الملخص —');
+    out.push(p.summary || '');
+    if (p.audio && p.audio.length){
+      out.push('');
+      out.push('— تسجيلات صوتية: ' + p.audio.length + ' —');
+    }
+  });
   return out.join('\n');
 }
 
@@ -935,6 +1253,7 @@ function openSettings(){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: 'الإعدادات' }));
     sheet.appendChild(el('p', { class: 'note', text: 'النسخ الاحتياطي وبياناتك' }));
+    sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'دروسك محفوظة جوه المتصفح اللي فاتح منه الملف. لو مسحت بيانات المتصفح هتروح، فخد نسخة احتياطية من وقت للتاني.' }));
 
     const exp = el('button', { class: 'list-row' });
     exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف فيه كل دروسك — احفظه في أي حتة</small></span>';
@@ -965,8 +1284,12 @@ function openSettings(){
     });
     imp.addEventListener('click', () => file.click());
 
+    let used = 0;
+    try { used = (localStorage.getItem(KEY) || '').length; } catch (e) {}
+    const mb = (used / 1048576);
     const about = el('div', { class: 'list-row' });
-    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة</b><small>الإصدار ' + APP_VER + ' · بياناتك محفوظة على جهازك بس</small></span>';
+    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b>' +
+      '<small>بياناتك على جهازك بس · مستخدم ' + (mb < 0.1 ? Math.round(used / 1024) + ' كيلو' : mb.toFixed(1) + ' ميجا') + ' من حوالي ٥ ميجا</small></span>';
 
     sheet.appendChild(exp); sheet.appendChild(imp); sheet.appendChild(file); sheet.appendChild(about);
 
@@ -1008,6 +1331,8 @@ function handleResize(){
 
 function boot(){
   state = loadState();
+  // أول فتح بعد التحديث: نحوّل بيانات النسخة القديمة للشكل الجديد ونحفظها مرة واحدة
+  if (state.__migrated){ delete state.__migrated; persist(true); }
   applyPrefs();
   render();
 
