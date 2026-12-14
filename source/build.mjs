@@ -9,9 +9,8 @@ const css = read('app.css');
 const js = read('app.js');
 
 // الملف الواحد: مفيش أي حاجة من بره — لا خطوط ولا سكربتات ولا أيقونات خارجية
-html = html.replace(/<link rel="manifest"[^>]*>\s*/g, '');
-html = html.replace(/<link rel="apple-touch-icon"[^>]*>\s*/g, '');
-html = html.replace(/<link rel="icon"[^>]*>\s*/g, '');
+// رابط المانيفست والأيقونات بيفضلوا في الملف الواحد: التطبيق بيشتغل من غيرهم،
+// وبيهم بقى يتثبت كـ PWA (Add to Home screen) لما يتحط على سيرفر.
 // ملاحظة: لازم دالة بدل نص، لأن $$ في JS بتتفسر كـ $ في نص الاستبدال
 html = html.replace('<link rel="stylesheet" href="app.css">', () => '<style>\n' + css + '\n</style>');
 html = html.replace('<script src="app.js"></script>', () => '<script>\n' + js + '\n</script>');
