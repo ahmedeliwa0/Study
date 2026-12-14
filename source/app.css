@@ -409,3 +409,18 @@ body.is-drawing .dock{display:none}
   .fab{left:calc(50% - 340px)}
   .dock{justify-content:center}
 }
+
+/* ---------- المزامنة ---------- */
+.sync-chip{ display:inline-flex; align-items:center; gap:6px; margin-top:8px; padding:4px 10px 4px 8px;
+  border:1px solid var(--line, #e3dccb); border-radius:999px; background:#fffdf7; font:inherit; font-size:11.5px;
+  color:#6d6558; cursor:pointer; }
+.sync-chip i{ width:7px; height:7px; border-radius:50%; background:#b9b2a3; flex:none; }
+.sync-chip.ok i{ background:#2f6b53; }
+.sync-chip.ok{ color:#2f6b53; border-color:#cfe2d8; background:#f2f8f4; }
+.sync-chip.busy i{ background:#d9a227; }
+.sync-chip.warn i{ background:#c0392b; }
+.sync-chip.warn{ color:#a5352a; border-color:#efd2cd; background:#fdf4f2; }
+.link-box{ margin-top:10px; }
+.link-box textarea{ width:100%; box-sizing:border-box; margin:6px 0 8px; padding:10px 12px; border-radius:12px;
+  border:1px solid var(--line, #e3dccb); background:#fffdf7; font:inherit; font-size:12px; direction:ltr; }
+.link-box .btn{ width:100%; }

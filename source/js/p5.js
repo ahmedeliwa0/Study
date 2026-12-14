@@ -25,6 +25,7 @@ function boot(){
   if (state.__migrated){ delete state.__migrated; persist(true); }
   applyPrefs();
   render();
+  syncBoot();
 
   window.addEventListener('resize', handleResize);
   window.addEventListener('orientationchange', () => setTimeout(handleResize, 250));

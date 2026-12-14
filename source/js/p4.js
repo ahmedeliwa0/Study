@@ -373,8 +373,8 @@ function openLessonMenu(l){
     del.innerHTML = '<span class="ic">' + ICON.trash + '</span><span class="lbl"><b>امسح الدرس</b><small>مش هيرجع بعد كده</small></span>';
     del.addEventListener('click', () => {
       const idx = state.lessons.indexOf(l);
-      state.lessons.splice(idx, 1); persist(true); close(); go('list');
-      toast('اتمسح الدرس', { label: 'تراجع', run: () => { state.lessons.splice(idx, 0, l); persist(true); go('list'); } });
+      state.lessons.splice(idx, 1); markDeleted(l.id); persist(true); close(); go('list');
+      toast('اتمسح الدرس', { label: 'تراجع', run: () => { state.lessons.splice(idx, 0, l); unmarkDeleted(l.id); persist(true); go('list'); } });
     });
 
     sheet.appendChild(dup); sheet.appendChild(txt); sheet.appendChild(del);
@@ -426,6 +426,11 @@ function openSettings(){
     sheet.appendChild(el('p', { class: 'note', text: 'النسخ الاحتياطي وبياناتك' }));
     sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'دروسك محفوظة جوه المتصفح اللي فاتح منه الملف. لو مسحت بيانات المتصفح هتروح، فخد نسخة احتياطية من وقت للتاني.' }));
 
+    const syncRow = el('button', { class: 'list-row' });
+    syncRow.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>المزامنة</b><small>' + esc(syncLabel()) + (state.sync.last ? ' · ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';
+    syncRow.addEventListener('click', () => { close(); openSyncSheet(); });
+    sheet.appendChild(syncRow);
+
     const exp = el('button', { class: 'list-row' });
     exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف فيه كل دروسك — احفظه في أي حتة</small></span>';
     exp.addEventListener('click', () => {
@@ -460,7 +465,7 @@ function openSettings(){
     const mb = (used / 1048576);
     const about = el('div', { class: 'list-row' });
     about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b>' +
-      '<small>بياناتك على جهازك بس · مستخدم ' + (mb < 0.1 ? Math.round(used / 1024) + ' كيلو' : mb.toFixed(1) + ' ميجا') + ' من حوالي ٥ ميجا</small></span>';
+      '<small>بياناتك على جهازك وبتتزامن · مستخدم ' + (mb < 0.1 ? Math.round(used / 1024) + ' كيلو' : mb.toFixed(1) + ' ميجا') + ' من حوالي ٥ ميجا</small></span>';
 
     sheet.appendChild(exp); sheet.appendChild(imp); sheet.appendChild(file); sheet.appendChild(about);
 

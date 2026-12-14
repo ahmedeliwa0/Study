@@ -5,7 +5,7 @@
    ============================================================ */
 
 const KEY = 'mzakra.v1';
-const APP_VER = '1.2';
+const APP_VER = '1.3';
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const BG_LIST = [
   { id:'lines', name:'سطور' },
@@ -88,7 +88,7 @@ let route = { name: 'list', id: null };
 let saveTimer = null;
 
 function blankState(){
-  return { v: 3, prefs: { bg: 'lines', fs: 1 }, lessons: [] };
+  return { v: 4, prefs: { bg: 'lines', fs: 1 }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0 } };
 }
 function normalizeAudio(a){
   a = a || {};
@@ -164,9 +164,12 @@ function loadState(){
     const base = blankState();
     s.prefs = Object.assign(base.prefs, s.prefs || {});
     s.lessons = Array.isArray(s.lessons) ? s.lessons.map(normalizeLesson) : [];
-    s.__migrated = s.v !== 3;
+    s.tombs = (s.tombs && typeof s.tombs === 'object') ? s.tombs : {};
+    s.big = (s.big && typeof s.big === 'object') ? s.big : {};
+    s.sync = Object.assign({ on: true, last: 0 }, s.sync || {});
+    s.__migrated = s.v !== 4;
     s.lessons.forEach(l => { delete l.__migrated; });
-    s.v = 3;
+    s.v = 4;
     return s;
   } catch (e) {
     return blankState();
@@ -177,6 +180,7 @@ function persist(now){
   const write = () => {
     try { localStorage.setItem(KEY, JSON.stringify(state)); flashSaved(); }
     catch (e) { toast('مش قادر أحفظ: مساحة الجهاز امتلت'); }
+    if (typeof syncTouch === 'function') syncTouch();
   };
   if (now) write(); else saveTimer = setTimeout(write, 300);
 }

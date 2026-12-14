@@ -13,6 +13,7 @@ function topbarList(){
     '<div class="grow">' +
       '<h1>مذاكرة <span class="saved-pill" id="savedPill">محفوظ</span></h1>' +
       '<div class="sub">' + (total ? (total + (total === 1 ? ' درس' : ' دروس') + ' · ' + pct + '٪ مكتمل') : 'دفترك بطريقتك') + '</div>' +
+      '<button class="sync-chip" id="syncChip"><i></i><span>المزامنة</span></button>' +
     '</div>' +
     '<button class="icon-btn" id="gearBtn" aria-label="الإعدادات">' + ICON.gear + '</button>';
   return bar;
@@ -100,6 +101,9 @@ function renderList(app){
   app.appendChild(fab);
 
   $('#gearBtn', app).addEventListener('click', openSettings);
+  const chip = $('#syncChip', app);
+  if (chip) chip.addEventListener('click', openSyncSheet);
+  paintSyncChip();
 }
 
 function newLesson(){
