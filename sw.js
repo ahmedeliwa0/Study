@@ -1,6 +1,6 @@
 /* مذاكرة — خدمة الصفحة: الشبكة الأول، والكاش لو مفيش نت.
    رفع رقم النسخة في CACHE معناه إن أي نسخة جديدة بتتمسح القديمة. */
-const CACHE = 'mzakra-1.1';
+const CACHE = 'mzakra-1.2';
 const SHELL = ['./', './index.html'];
 
 self.addEventListener('install', e => {
