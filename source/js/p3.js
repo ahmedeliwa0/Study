@@ -9,16 +9,20 @@ function autosizeAll(root){
   $$('textarea.txt, textarea#titleInput, textarea#summaryInput', root).forEach(autosize);
 }
 
-function blockHead(iconSvg, title, hint, countId){
+function blockHead(iconSvg, title, countId, extra){
   const head = el('div', { class: 'block-head' });
   head.innerHTML =
     '<span class="ic">' + iconSvg + '</span>' +
-    '<div><h3>' + title + '</h3><span class="hint">' + hint + '</span></div>' +
+    '<h3>' + title + '</h3>' +
+    (extra || '') +
     '<span class="count" id="' + countId + '"></span>';
   return head;
 }
 
 function renderLesson(app, l){
+  if (route.partFilter && !l.parts.some(p => p.id === route.partFilter)) route.partFilter = null;
+  const filter = route.partFilter || null;
+
   const bar = el('header', { class: 'topbar' });
   bar.innerHTML =
     '<button class="icon-btn" id="backBtn" aria-label="رجوع">' + ICON.back + '</button>' +
@@ -28,11 +32,14 @@ function renderLesson(app, l){
     '<button class="icon-btn" id="menuBtn" aria-label="خيارات">' + ICON.more + '</button>';
   app.appendChild(bar);
 
+  const partsBar = el('div', { class: 'parts', id: 'partsBar' });
+  app.appendChild(partsBar);
+
   const main = el('main', { class: 'screen', id: 'scroller' });
   const page = el('div', { class: 'page', id: 'page' });
-  const paper = el('div', { class: 'paper-wrap bg-' + state.prefs.bg, id: 'paper' });
+  const paper = el('div', { class: 'paper-wrap', id: 'paper' });
 
-  /* ---- head ---- */
+  /* ---- العنوان والتاريخ ---- */
   const head = el('div', { class: 'lesson-head' });
   const title = el('textarea', { class: 'title-input', id: 'titleInput', rows: '1', placeholder: 'عنوان الدرس' });
   title.value = l.title;
@@ -46,39 +53,47 @@ function renderLesson(app, l){
 
   const meta = el('div', { class: 'meta-row' });
   const dateChip = el('label', { class: 'chip date' });
-  dateChip.innerHTML = ICON.cal;
-  const dateInput = el('input', { type: 'date', id: 'dateInput' });
+  dateChip.innerHTML = ICON.cal + '<span id="datePretty">' + esc(fmtDate(l.date)) + '</span>';
+  const dateInput = el('input', { type: 'date', id: 'dateInput', class: 'ghost-date', 'aria-label': 'تاريخ الدرس' });
   dateInput.value = l.date || todayISO();
-  const pretty = el('span', { id: 'datePretty', text: fmtDate(dateInput.value) });
   dateInput.addEventListener('change', () => {
-    l.date = dateInput.value; touch(l); persist(true);
-    pretty.textContent = fmtDate(l.date);
+    l.date = dateInput.value || todayISO(); touch(l); persist(true);
+    const pretty = $('#datePretty', dateChip);
+    if (pretty) pretty.textContent = fmtDate(l.date);
+    refreshCounts();
   });
   dateChip.appendChild(dateInput);
+  dateChip.addEventListener('click', () => { try { dateInput.showPicker && dateInput.showPicker(); } catch (e) {} });
   meta.appendChild(dateChip);
-  meta.appendChild(pretty);
   head.appendChild(meta);
   paper.appendChild(head);
 
-  /* ---- headings ---- */
+  /* ---- المصادر ---- */
+  const srcBlock = el('section', { class: 'block' });
+  srcBlock.appendChild(blockHead(ICON.link, 'المصادر', 'srcCount'));
+  const srcRows = el('div', { class: 'rows', id: 'srcRows' });
+  srcBlock.appendChild(srcRows);
+  paper.appendChild(srcBlock);
+
+  /* ---- العناوين ---- */
   const hBlock = el('section', { class: 'block' });
-  hBlock.appendChild(blockHead(ICON.book, 'العناوين', 'الرئيسية والفرعية زي ما هي في الدرس', 'hCount'));
+  hBlock.appendChild(blockHead(ICON.book, 'العناوين', 'hCount'));
   const hRows = el('div', { class: 'rows', id: 'hRows' });
   hBlock.appendChild(hRows);
   paper.appendChild(hBlock);
 
-  /* ---- steps ---- */
+  /* ---- الخطوات ---- */
   const sBlock = el('section', { class: 'block' });
-  sBlock.appendChild(blockHead(ICON.steps, 'خطوات المذاكرة', 'الخطوات اللي هتمشي عليها انت', 'sCount'));
+  sBlock.appendChild(blockHead(ICON.steps, 'الخطوات', 'sCount'));
   const sRows = el('div', { class: 'rows', id: 'sRows' });
   sBlock.appendChild(sRows);
   paper.appendChild(sBlock);
 
-  /* ---- summary ---- */
+  /* ---- الملخص + الصوت ---- */
   const sumBlock = el('section', { class: 'block', id: 'sumBlock' });
-  sumBlock.appendChild(blockHead(ICON.note, 'الملخص', 'ملخص الدرس بطريقتك في الآخر', 'sumCount'));
-  const sumWrap = el('div', { class: 'summary' });
-  const sum = el('textarea', { id: 'summaryInput', placeholder: 'اكتب هنا ملخص الدرس بكلامك انت…' });
+  sumBlock.appendChild(blockHead(ICON.note, 'الملخص', 'sumCount'));
+  const sumWrap = el('div', { class: 'summary bg-' + state.prefs.bg, id: 'sumPaper' });
+  const sum = el('textarea', { id: 'summaryInput', placeholder: 'الملخص' });
   sum.value = l.summary;
   sum.addEventListener('input', () => {
     l.summary = sum.value; touch(l); persist();
@@ -87,6 +102,8 @@ function renderLesson(app, l){
   });
   sumWrap.appendChild(sum);
   sumBlock.appendChild(sumWrap);
+  const audioBox = el('div', { class: 'audio' });
+  sumBlock.appendChild(audioBox);
   paper.appendChild(sumBlock);
 
   const foot = el('div', { class: 'lesson-foot', id: 'lessonFoot' });
@@ -96,7 +113,7 @@ function renderLesson(app, l){
   main.appendChild(page);
   app.appendChild(main);
 
-  /* ---- dock ---- */
+  /* ---- الشريط السفلي ---- */
   const dock = el('div', { class: 'dock' });
   const drawBtn = el('button', { class: 'btn', id: 'drawBtn' });
   drawBtn.innerHTML = ICON.pen + '<span>رسم</span>';
@@ -113,26 +130,106 @@ function renderLesson(app, l){
   dock.appendChild(drawBtn); dock.appendChild(bgBtn); dock.appendChild(sumBtn);
   app.appendChild(dock);
 
-  /* ---- rows ---- */
+  /* ---- الأجزاء (فلتر على العناوين الفرعية) ---- */
+  function paintParts(){
+    partsBar.innerHTML = '';
+    const allChip = el('button', { class: 'pchip' + (!filter ? ' on' : '') });
+    allChip.innerHTML = '<span>كل الدرس</span>';
+    allChip.addEventListener('click', () => { route.partFilter = null; render(); });
+    partsBar.appendChild(allChip);
+
+    l.parts.forEach((p, i) => {
+      const active = p.id === filter;
+      const pp = partProgress(l, p.id);
+      const chip = el('button', { class: 'pchip' + (active ? ' on' : '') });
+      chip.innerHTML = '<span>' + esc(p.title || ('الجزء ' + (i + 1))) + '</span>' +
+        '<i class="pcount">' + pp.done + '/' + pp.total + '</i>' +
+        (active ? '<i class="px" data-act="edit" aria-label="غيّر الاسم">' + ICON.pen + '</i>' : '');
+      chip.addEventListener('click', e => {
+        if (e.target.closest('[data-act="edit"]')){ e.stopPropagation(); renamePart(p); return; }
+        route.partFilter = active ? null : p.id;
+        render();
+      });
+      partsBar.appendChild(chip);
+    });
+
+    const add = el('button', { class: 'pchip add', id: 'addPart' });
+    add.innerHTML = ICON.plus + '<span>جزء</span>';
+    add.addEventListener('click', () => {
+      const np = { id: uid(), title: 'الجزء ' + (l.parts.length + 1) };
+      l.parts.push(np); touch(l); persist(true);
+      renamePart(np);
+      route.partFilter = np.id;
+      render();
+    });
+    partsBar.appendChild(add);
+  }
+
+  function renamePart(p){
+    let name = null;
+    try { name = window.prompt('اسم الجزء', p.title || ''); } catch (e) { name = null; }
+    if (name == null) return;
+    p.title = name.trim() || p.title;
+    touch(l); persist(true);
+    render();
+  }
+
+  /* ---- الصفوف ---- */
+  function paintSources(){
+    srcRows.innerHTML = '';
+    l.sources.forEach(s => srcRows.appendChild(sourceRow(l, s, paintSources)));
+    const add = el('button', { class: 'add-row', id: 'addSource' });
+    add.innerHTML = ICON.plus + '<span>مصدر</span>';
+    add.addEventListener('click', () => {
+      const s = { id: uid(), text: '' };
+      l.sources.push(s); touch(l); persist(); paintSources();
+      focusRow(s.id);
+    });
+    srcRows.appendChild(add);
+    autosizeAll(srcRows);
+    refreshCounts();
+  }
+
   function paintHeadings(){
     hRows.innerHTML = '';
-    l.headings.forEach(h => hRows.appendChild(headingRow(l, h, paintHeadings)));
+    const list = visibleHeadings();
+    if (!list.length){
+      const empty = el('div', { class: 'rows-empty', text: 'مفيش عناوين في الجزء ده' });
+      hRows.appendChild(empty);
+    }
+    list.forEach(h => hRows.appendChild(headingRow(l, h, paintHeadings)));
     const addMain = el('button', { class: 'add-row', id: 'addMain' });
     addMain.innerHTML = ICON.plus + '<span>عنوان رئيسي</span>';
     addMain.addEventListener('click', () => {
-      const h = { id: uid(), text: '', done: false, sub: false };
+      const h = { id: uid(), text: '', done: false, sub: false, partId: null };
       l.headings.push(h); touch(l); persist(); paintHeadings();
       focusRow(h.id);
     });
     hRows.appendChild(addMain);
     autosizeAll(hRows);
-    refreshCounts(l);
+    refreshCounts();
   }
+
+  function visibleHeadings(){
+    if (!filter) return l.headings;
+    const groups = [];
+    l.headings.forEach(h => {
+      if (!h.sub) groups.push({ main: h, subs: [] });
+      else if (groups.length) groups[groups.length - 1].subs.push(h);
+    });
+    const out = [];
+    groups.forEach(g => {
+      const subs = g.subs.filter(s => s.partId === filter);
+      if (!g.subs.length || subs.length){ out.push(g.main); subs.forEach(s => out.push(s)); }
+    });
+    return out;
+  }
+
   function paintSteps(){
     sRows.innerHTML = '';
     l.steps.forEach((s, i) => sRows.appendChild(stepRow(l, s, i, paintSteps)));
     const addStep = el('button', { class: 'add-row', id: 'addStep' });
-    addStep.innerHTML = ICON.plus + '<span>خطوة جديدة</span>';
+    addStep.innerHTML = ICON.plus + '<span>خطوة</span>';
     addStep.addEventListener('click', () => {
       const s = { id: uid(), text: '', done: false };
       l.steps.push(s); touch(l); persist(); paintSteps();
@@ -140,31 +237,69 @@ function renderLesson(app, l){
     });
     sRows.appendChild(addStep);
     autosizeAll(sRows);
-    refreshCounts(l);
+    refreshCounts();
   }
 
+  function paintAudio(){
+    audioBox.innerHTML = '';
+    const head2 = el('div', { class: 'audio-head' });
+    const recBtn = el('button', { class: 'btn rec', id: 'recBtn' });
+    recBtn.innerHTML = '<span class="dot-rec"></span> تسجيل صوتي';
+    recBtn.addEventListener('click', () => {
+      if (recState){ try { recState.mr.stop(); } catch (e) {} return; }
+      startRec(l, paintAudio);
+    });
+    const fileBtn = el('button', { class: 'btn ghost', id: 'audioFileBtn' });
+    fileBtn.innerHTML = ICON.up + '<span>ملف صوتي</span>';
+    fileBtn.addEventListener('click', () => addAudioFile(l, paintAudio));
+    head2.appendChild(recBtn); head2.appendChild(fileBtn);
+    audioBox.appendChild(head2);
+
+    if (l.audio.length){
+      const list = el('div', { class: 'recs' });
+      l.audio.forEach(a => {
+        const row = el('div', { class: 'rec' });
+        const top = el('div', { class: 'rec-top' });
+        top.innerHTML = '<b>' + esc(a.name || 'تسجيل') + '</b>' +
+          '<small>' + (a.dur ? fmtDur(a.dur) + ' · ' : '') + esc(fmtWhen(a.at)) + '</small>';
+        const del = el('button', { class: 'mini', 'aria-label': 'امسح التسجيل' }, ICON.trash);
+        del.addEventListener('click', () => {
+          const idx = l.audio.indexOf(a);
+          l.audio.splice(idx, 1); touch(l); persist(true); paintAudio();
+          toast('اتمسح التسجيل', { label: 'تراجع', run: () => { l.audio.splice(idx, 0, a); touch(l); persist(true); paintAudio(); } });
+        });
+        top.appendChild(del);
+        const au = el('audio', { controls: 'controls', preload: 'none', src: a.data });
+        row.appendChild(top); row.appendChild(au);
+        list.appendChild(row);
+      });
+      audioBox.appendChild(list);
+    }
+  }
+
+  paintParts();
+  paintSources();
   paintHeadings();
   paintSteps();
-  refreshCounts(l);
+  paintAudio();
+  refreshCounts();
   autosize(sum);
   requestAnimationFrame(() => { autosize(title); autosizeAll(paper); });
 
-  /* ---- topbar actions ---- */
   $('#backBtn', bar).addEventListener('click', () => go('list'));
   $('#menuBtn', bar).addEventListener('click', () => openLessonMenu(l));
 
-  function refreshCounts(ll){
-    const hDone = ll.headings.filter(h => h.done).length;
-    const sDone = ll.steps.filter(s => s.done).length;
-    const hc = $('#hCount'), sc = $('#sCount'), sm = $('#sumCount'), sub = $('#barSub'), ft = $('#lessonFoot');
-    if (hc) hc.textContent = ll.headings.length ? (hDone + ' من ' + ll.headings.length) : '';
-    if (sc) sc.textContent = ll.steps.length ? (sDone + ' من ' + ll.steps.length) : '';
-    if (sm) sm.textContent = ll.summary.trim() ? (ll.summary.trim().split(/\s+/).length + ' كلمة') : '';
-    const p = progressOf(ll);
-    if (sub) sub.textContent = fmtDate(ll.date) + (p.total ? ' · ' + p.pct + '٪ خلص' : '');
-    if (ft) ft.textContent = 'آخر تعديل ' + fmtWhen(ll.updated);
+  function refreshCounts(){
+    const p = progressOf(l);
+    const hc = $('#hCount'), sc = $('#sCount'), sm = $('#sumCount'), sub = $('#barSub'), ft = $('#lessonFoot'), srcc = $('#srcCount');
+    if (hc) hc.textContent = l.headings.length ? (l.headings.filter(h => h.done).length + ' من ' + l.headings.length) : '';
+    if (sc) sc.textContent = l.steps.length ? (l.steps.filter(s => s.done).length + ' من ' + l.steps.length) : '';
+    if (sm) sm.textContent = l.summary.trim() ? (l.summary.trim().split(/\s+/).length + ' كلمة') : '';
+    if (srcc) srcc.textContent = l.sources.length ? String(l.sources.length) : '';
+    if (sub) sub.textContent = fmtDate(l.date) + ' · ' + p.pct + '٪ خلص';
+    if (ft) ft.textContent = 'الإصدار ' + APP_VER;
   }
-  window.__refreshCounts = () => refreshCounts(l);
+  window.__refreshCounts = refreshCounts;
 }
 
 function focusRow(id){
@@ -174,24 +309,71 @@ function focusRow(id){
   if (ta){ ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
 }
 
+function sourceRow(l, s, repaint){
+  const row = el('div', { class: 'row', 'data-id': s.id });
+  const ic = el('span', { class: 'num src-ic' }, ICON.link);
+  const ta = el('textarea', { class: 'txt', rows: '1', placeholder: 'مصدر' });
+  ta.value = s.text;
+  const acts = el('div', { class: 'acts' });
+  const del = el('button', { class: 'mini', 'aria-label': 'امسح' }, ICON.trash);
+  del.addEventListener('click', () => {
+    const idx = l.sources.indexOf(s);
+    if (idx < 0) return;
+    l.sources.splice(idx, 1); touch(l); persist(); repaint();
+    toast('اتمسح المصدر', { label: 'تراجع', run: () => { l.sources.splice(idx, 0, s); touch(l); persist(); repaint(); } });
+  });
+  acts.appendChild(del);
+  ta.addEventListener('input', () => { s.text = ta.value; touch(l); persist(); autosize(ta); });
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey){
+      e.preventDefault();
+      const idx = l.sources.indexOf(s);
+      const ns = { id: uid(), text: '' };
+      l.sources.splice(idx + 1, 0, ns); touch(l); persist(); repaint();
+      focusRow(ns.id);
+    }
+  });
+  row.appendChild(ic); row.appendChild(ta); row.appendChild(acts);
+  requestAnimationFrame(() => autosize(ta));
+  return row;
+}
+
+function partName(l, id){
+  const p = l.parts.find(x => x.id === id);
+  return p ? (p.title || 'جزء') : '';
+}
+
 function headingRow(l, h, repaint){
   const row = el('div', { class: 'row' + (h.sub ? ' sub' : '') + (h.done ? ' done' : ''), 'data-id': h.id });
   const chk = el('button', { class: 'check' + (h.done ? ' on' : ''), 'aria-label': 'خلص' }, ICON.check);
   const ta = el('textarea', { class: 'txt', rows: '1', placeholder: h.sub ? 'عنوان فرعي' : 'عنوان رئيسي' });
   ta.value = h.text;
   const acts = el('div', { class: 'acts' });
+
+  if (h.sub && l.parts.length){
+    const chip = el('button', { class: 'ptag' + (h.partId ? ' on' : ''), text: h.partId ? partName(l, h.partId) : 'بدون جزء' });
+    chip.addEventListener('click', () => {
+      const idx = l.parts.findIndex(p => p.id === h.partId);
+      const next = idx + 1 >= l.parts.length ? null : l.parts[idx + 1].id;
+      h.partId = next; touch(l); persist(true); repaint();
+      if (next) toast('بقى في ' + partName(l, next));
+    });
+    acts.appendChild(chip);
+  }
+
   if (!h.sub){
     const b = el('button', { class: 'mini', 'data-act': 'sub', 'aria-label': 'أضف فرعي' }, ICON.plus);
     b.addEventListener('click', () => {
       const idx = l.headings.indexOf(h);
       let at = idx + 1;
       while (at < l.headings.length && l.headings[at].sub) at++;
-      const nh = { id: uid(), text: '', done: false, sub: true };
+      const nh = { id: uid(), text: '', done: false, sub: true, partId: route.partFilter || null };
       l.headings.splice(at, 0, nh); touch(l); persist(); repaint();
       focusRow(nh.id);
     });
     acts.appendChild(b);
   }
+
   const del = el('button', { class: 'mini', 'data-act': 'del', 'aria-label': 'امسح' }, ICON.trash);
   del.addEventListener('click', () => {
     const idx = l.headings.indexOf(h);
@@ -222,7 +404,7 @@ function headingRow(l, h, repaint){
     if (e.key === 'Enter' && !e.shiftKey){
       e.preventDefault();
       const idx = l.headings.indexOf(h);
-      const nh = { id: uid(), text: '', done: false, sub: h.sub };
+      const nh = { id: uid(), text: '', done: false, sub: h.sub, partId: h.sub ? (route.partFilter || null) : null };
       l.headings.splice(idx + 1, 0, nh); touch(l); persist(); repaint();
       focusRow(nh.id);
     }
@@ -242,7 +424,7 @@ function stepRow(l, s, i, repaint){
   const row = el('div', { class: 'row' + (s.done ? ' done' : ''), 'data-id': s.id });
   const num = el('span', { class: 'num', text: String(i + 1) });
   const chk = el('button', { class: 'check' + (s.done ? ' on' : ''), 'aria-label': 'خلصت' }, ICON.check);
-  const ta = el('textarea', { class: 'txt', rows: '1', placeholder: 'خطوة…' });
+  const ta = el('textarea', { class: 'txt', rows: '1', placeholder: 'خطوة' });
   ta.value = s.text;
   const acts = el('div', { class: 'acts' });
   const del = el('button', { class: 'mini', 'aria-label': 'امسح' }, ICON.trash);

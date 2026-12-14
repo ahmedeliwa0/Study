@@ -223,7 +223,7 @@ textarea,input{outline:none; border:0; background:transparent}
 
 .summary{
   background:var(--card); border:1px solid var(--line); border-radius:var(--r);
-  box-shadow:var(--shadow-sm); padding:14px;
+  box-shadow:var(--shadow-sm); padding:14px; overflow:hidden;
 }
 .summary textarea{
   width:100%; min-height:190px; resize:none; line-height:var(--lh); font-size:.96rem;
@@ -353,6 +353,15 @@ textarea,input{outline:none; border:0; background:transparent}
 .pchip.add{color:var(--accent-ink); background:transparent; border-style:dashed}
 .pchip .px{display:grid; place-items:center; width:20px; height:20px; border-radius:99px; background:rgba(255,255,255,.22); margin-inline-start:2px}
 .pchip .px svg{width:11px; height:11px}
+.pchip .pcount{font-style:normal; font-size:.66rem; font-weight:800; opacity:.7; background:rgba(0,0,0,.06); padding:0 6px; border-radius:99px}
+.pchip.on .pcount{background:rgba(255,255,255,.2); opacity:.9}
+.ptag{
+  flex:none; height:26px; padding:0 9px; border-radius:8px; font-size:.68rem; font-weight:800;
+  background:#f1ece0; color:#8b8378; border:1px solid transparent; white-space:nowrap; max-width:110px;
+  overflow:hidden; text-overflow:ellipsis;
+}
+.ptag.on{background:var(--accent-soft); color:var(--accent-ink)}
+.rows-empty{padding:16px; text-align:center; color:var(--muted); font-size:.82rem; font-weight:600}
 .tag{
   font-size:.68rem; font-weight:800; color:var(--accent-ink); background:var(--accent-soft);
   padding:1px 7px; border-radius:999px; margin-inline-start:6px;

@@ -63,6 +63,7 @@ function openDraw(l){
   let last = null;
 
   page.classList.add('drawing');
+  document.body.classList.add('is-drawing');
   paintInk(l);
   c.classList.add('active');
 
@@ -133,6 +134,7 @@ function openDraw(l){
   function closeDraw(){
     drawState.on = false;
     page.classList.remove('drawing');
+    document.body.classList.remove('is-drawing');
     c.classList.remove('active');
     tools.remove();
     paintInk(l);
@@ -200,6 +202,93 @@ function openDraw(l){
 }
 
 /* ============================================================
+   التسجيل الصوتي في الملخص
+   ============================================================ */
+let recState = null;
+const MAX_AUDIO = 2400000; // ~1.8 ميجا للصوت الواحد، عشان مساحة الحفظ على الجهاز
+
+function pickAudioMime(){
+  if (!window.MediaRecorder) return '';
+  const list = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (let i = 0; i < list.length; i++){
+    try { if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(list[i])) return list[i]; } catch (e) {}
+  }
+  return '';
+}
+
+async function startRec(l, repaint){
+  if (recState) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder){
+    toast('التسجيل مش متاح هنا — استخدم «ملف صوتي»');
+    return;
+  }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+  catch (e) { toast('محتاج إذن الميكروفون عشان تسجّل'); return; }
+
+  const mime = pickAudioMime();
+  const opts = mime ? { mimeType: mime, audioBitsPerSecond: 32000 } : undefined;
+  let mr;
+  try { mr = new MediaRecorder(stream, opts); } catch (e) { mr = new MediaRecorder(stream); }
+  const chunks = [];
+  const startedAt = Date.now();
+  mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+  mr.onstop = () => {
+    try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    clearInterval(recState && recState.timer);
+    const dur = Math.round((Date.now() - startedAt) / 1000);
+    recState = null;
+    const blob = new Blob(chunks, { type: mime || 'audio/webm' });
+    const fr = new FileReader();
+    fr.onload = () => {
+      const data = String(fr.result);
+      if (data.length > MAX_AUDIO){ toast('التسجيل طويل أوي — سجّل حتة أقصر'); }
+      else {
+        l.audio.push({ id: uid(), name: 'تسجيل ' + (l.audio.length + 1), data: data, dur: dur, at: Date.now() });
+        touch(l); persist(true);
+      }
+      repaint();
+    };
+    fr.readAsDataURL(blob);
+  };
+  mr.start();
+
+  const btn = $('#recBtn');
+  const tick = () => {
+    const sec = Math.round((Date.now() - startedAt) / 1000);
+    if (btn) btn.innerHTML = '<span class="dot-rec"></span> وقف التسجيل · ' + fmtDur(sec);
+    if (sec >= 300) { try { mr.stop(); } catch (e) {} }
+  };
+  recState = { mr: mr, startedAt: startedAt, timer: setInterval(tick, 500) };
+  if (btn) btn.classList.add('recording');
+  tick();
+}
+
+function addAudioFile(l, repaint){
+  const input = el('input', { type: 'file', accept: 'audio/*', style: 'display:none' });
+  input.addEventListener('change', () => {
+    const f = input.files && input.files[0];
+    if (!f) return;
+    if (f.size > MAX_AUDIO * 0.75){ toast('الملف كبير — خليه أقل من حوالي ١.٨ ميجا'); return; }
+    const fr = new FileReader();
+    fr.onload = () => {
+      l.audio.push({
+        id: uid(),
+        name: (f.name || 'تسجيل').replace(/\.[^.]+$/, ''),
+        data: String(fr.result),
+        dur: 0,
+        at: Date.now()
+      });
+      touch(l); persist(true); repaint();
+    };
+    fr.readAsDataURL(f);
+  });
+  document.body.appendChild(input);
+  input.click();
+  setTimeout(() => input.remove(), 2000);
+}
+
+/* ============================================================
    الشرائح (sheets)
    ============================================================ */
 function openSheet(build){
@@ -220,22 +309,23 @@ function openSheet(build){
   return close;
 }
 
+function applyBg(id){
+  state.prefs.bg = id; persist(true);
+  const el2 = $('#sumPaper');
+  if (el2){
+    el2.className = el2.className.replace(/bg-\w+/g, '').trim() + ' bg-' + id;
+  }
+  $$('.bg-opt').forEach(x => x.classList.toggle('on', x.getAttribute('data-bg') === id));
+}
+
 function openBackgroundSheet(l){
   openSheet((sheet, close) => {
-    sheet.appendChild(el('h4', { text: 'خلفية الصفحة' }));
-    sheet.appendChild(el('p', { class: 'note', text: 'اختار شكل الورقة اللي بتحب تذاكر عليها' }));
+    sheet.appendChild(el('h4', { text: 'خلفية الملخص' }));
     const grid = el('div', { class: 'opt-grid' });
     BG_LIST.forEach(bg => {
-      const o = el('button', { class: 'opt' + (state.prefs.bg === bg.id ? ' on' : '') });
+      const o = el('button', { class: 'opt bg-opt' + (state.prefs.bg === bg.id ? ' on' : ''), 'data-bg': bg.id });
       o.innerHTML = '<span class="prev bg-' + bg.id + '"></span><span>' + bg.name + '</span>';
-      o.addEventListener('click', () => {
-        state.prefs.bg = bg.id; persist(true);
-        $$('.opt', grid).forEach(x => x.classList.remove('on'));
-        o.classList.add('on');
-        const paper = $('#paper');
-        if (paper){ paper.className = paper.className.replace(/bg-\w+/g, '').trim() + ' bg-' + bg.id; }
-        if (l) paintInk(l);
-      });
+      o.addEventListener('click', () => applyBg(bg.id));
       grid.appendChild(o);
     });
     sheet.appendChild(grid);
@@ -295,15 +385,28 @@ function lessonToText(l){
   const out = [];
   out.push(l.title || 'درس من غير عنوان');
   out.push(fmtDate(l.date));
+  if (l.sources.length){
+    out.push('');
+    out.push('— المصادر —');
+    l.sources.forEach(s => out.push('• ' + s.text));
+  }
   out.push('');
   out.push('— العناوين —');
-  l.headings.forEach(h => out.push((h.done ? '[x] ' : '[ ] ') + (h.sub ? '   - ' : '• ') + h.text));
+  l.headings.forEach(h => {
+    if (h.sub){
+      const pn = h.partId ? partName(l, h.partId) : '';
+      out.push((h.done ? '[x] ' : '[ ] ') + '   - ' + h.text + (pn ? '   (' + pn + ')' : ''));
+    } else {
+      out.push((h.done ? '[x] ' : '[ ] ') + '• ' + h.text);
+    }
+  });
   out.push('');
   out.push('— الخطوات —');
   l.steps.forEach((s, i) => out.push((s.done ? '[x] ' : '[ ] ') + (i + 1) + '. ' + s.text));
   out.push('');
   out.push('— الملخص —');
   out.push(l.summary || '');
+  if (l.audio && l.audio.length) out.push('(تسجيلات صوتية: ' + l.audio.length + ')');
   return out.join('\n');
 }
 
@@ -321,6 +424,7 @@ function openSettings(){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: 'الإعدادات' }));
     sheet.appendChild(el('p', { class: 'note', text: 'النسخ الاحتياطي وبياناتك' }));
+    sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'دروسك محفوظة جوه المتصفح اللي فاتح منه الملف. لو مسحت بيانات المتصفح هتروح، فخد نسخة احتياطية من وقت للتاني.' }));
 
     const exp = el('button', { class: 'list-row' });
     exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف فيه كل دروسك — احفظه في أي حتة</small></span>';
@@ -351,21 +455,21 @@ function openSettings(){
     });
     imp.addEventListener('click', () => file.click());
 
+    let used = 0;
+    try { used = (localStorage.getItem(KEY) || '').length; } catch (e) {}
+    const mb = (used / 1048576);
     const about = el('div', { class: 'list-row' });
-    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة</b><small>الإصدار ' + APP_VER + ' · بياناتك محفوظة على جهازك بس</small></span>';
+    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b>' +
+      '<small>بياناتك على جهازك بس · مستخدم ' + (mb < 0.1 ? Math.round(used / 1024) + ' كيلو' : mb.toFixed(1) + ' ميجا') + ' من حوالي ٥ ميجا</small></span>';
 
     sheet.appendChild(exp); sheet.appendChild(imp); sheet.appendChild(file); sheet.appendChild(about);
 
-    sheet.appendChild(el('h4', { text: 'خلفية الصفحة', style: 'margin-top:18px' }));
+    sheet.appendChild(el('h4', { text: 'خلفية الملخص', style: 'margin-top:18px' }));
     const grid = el('div', { class: 'opt-grid' });
     BG_LIST.forEach(bg => {
-      const o = el('button', { class: 'opt' + (state.prefs.bg === bg.id ? ' on' : '') });
+      const o = el('button', { class: 'opt bg-opt' + (state.prefs.bg === bg.id ? ' on' : ''), 'data-bg': bg.id });
       o.innerHTML = '<span class="prev bg-' + bg.id + '"></span><span>' + bg.name + '</span>';
-      o.addEventListener('click', () => {
-        state.prefs.bg = bg.id; persist(true);
-        $$('.opt', grid).forEach(x => x.classList.remove('on'));
-        o.classList.add('on');
-      });
+      o.addEventListener('click', () => applyBg(bg.id));
       grid.appendChild(o);
     });
     sheet.appendChild(grid);

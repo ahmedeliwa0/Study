@@ -5,15 +5,14 @@
    ============================================================ */
 
 const KEY = 'mzakra.v1';
-const APP_VER = '1.0';
+const APP_VER = '1.1';
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const BG_LIST = [
   { id:'lines', name:'سطور' },
   { id:'blank', name:'صفحة بيضاء' },
   { id:'grid',  name:'مربعات' },
   { id:'dots',  name:'نقاط' },
-  { id:'cream', name:'ورق مصفر' },
-  { id:'dark',  name:'ليلي' }
+  { id:'cream', name:'ورق مصفر' }
 ];
 const INK_COLORS = ['#1d1d1f','#c0392b','#1f5fa8','#2f6b53','#8e44ad','#e08a00'];
 
@@ -72,11 +71,14 @@ const ICON = {
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h9a5 5 0 010 10H8"/><path d="M8 6l-4 4 4 4"/></svg>',
   redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-9a5 5 0 000 10h5"/><path d="M16 6l4 4-4 4"/></svg>',
-  eraser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20l-4-4a2 2 0 010-3L12 5l7 7-6 6z"/><path d="M9 20h11"/></svg>',
+  eraser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 15.5l7-7a2.2 2.2 0 013.1 0l3.9 3.9a2.2 2.2 0 010 3.1L15 19H8.5l-4-4z"/><path d="M9 19l7.5-7.5"/></svg>',
   layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
   down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M7 11l5 5 5-5"/><path d="M4 20h16"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V8M7 13l5-5 5 5"/><path d="M4 4h16"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1.6 1.6"/><path d="M14 10.5a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1.6-1.6"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6"/></svg>',
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
   text: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 6h14M12 6v13M9 19h6"/></svg>'
 };
 
@@ -86,22 +88,74 @@ let route = { name: 'list', id: null };
 let saveTimer = null;
 
 function blankState(){
-  return { v: 1, prefs: { bg: 'lines', fs: 1 }, lessons: [] };
+  return { v: 3, prefs: { bg: 'lines', fs: 1 }, lessons: [] };
+}
+function normalizeAudio(a){
+  a = a || {};
+  a.id = a.id || uid();
+  a.name = a.name || 'تسجيل صوتي';
+  a.dur = a.dur || 0;
+  a.at = a.at || Date.now();
+  return a;
+}
+function normalizeHeading(h){
+  h = h || {};
+  h.id = h.id || uid();
+  h.text = typeof h.text === 'string' ? h.text : '';
+  h.done = !!h.done;
+  h.sub = !!h.sub;
+  h.partId = h.sub ? (h.partId || null) : null;
+  return h;
 }
 function normalizeLesson(l){
+  l = l || {};
   l.id = l.id || uid();
   l.title = typeof l.title === 'string' ? l.title : '';
   l.date = l.date || todayISO();
-  l.headings = Array.isArray(l.headings) ? l.headings : [];
-  l.steps = Array.isArray(l.steps) ? l.steps : [];
-  l.summary = typeof l.summary === 'string' ? l.summary : '';
+  l.sources = Array.isArray(l.sources) ? l.sources.map(x => ({ id: (x && x.id) || uid(), text: (x && x.text) || '' })) : [];
   l.strokes = Array.isArray(l.strokes) ? l.strokes : [];
   l.created = l.created || Date.now();
   l.updated = l.updated || l.created;
-  l.headings.forEach(h => { h.id = h.id || uid(); h.text = h.text || ''; h.done = !!h.done; h.sub = !!h.sub; });
-  l.steps.forEach(s => { s.id = s.id || uid(); s.text = s.text || ''; s.done = !!s.done; });
+
+  // النسخة 1.1 كانت بتخلي كل جزء درس لوحده (عناوين وخطوات وملخص وصوت).
+  // بنلمّهم كلهم في الدرس الواحد: الأجزاء تبقى أسماء بس، والعناوين الفرعية هي اللي بتتوزّع عليها.
+  const oldParts = Array.isArray(l.parts) ? l.parts : [];
+  const partsOwnContent = oldParts.some(p => p && Array.isArray(p.headings));
+  if (partsOwnContent){
+    const headings = [], steps = [], audio = [];
+    let summary = '';
+    oldParts.forEach((p, i) => {
+      const pid = p.id || uid();
+      (p.headings || []).forEach(h => {
+        const nh = normalizeHeading(h);
+        nh.partId = nh.sub ? pid : null;
+        headings.push(nh);
+      });
+      (p.steps || []).forEach(s => steps.push({ id: s.id || uid(), text: s.text || '', done: !!s.done }));
+      if (typeof p.summary === 'string' && p.summary.trim()){
+        summary += (summary ? '\n\n' : '') + (oldParts.length > 1 ? '— ' + (p.title || ('الجزء ' + (i + 1))) + ' —\n' : '') + p.summary;
+      }
+      (p.audio || []).forEach(a => audio.push(normalizeAudio(a)));
+    });
+    l.parts = oldParts.map((p, i) => ({ id: p.id || uid(), title: p.title || ('الجزء ' + (i + 1)) }));
+    l.headings = headings;
+    l.steps = steps;
+    l.summary = summary;
+    l.audio = audio;
+  } else {
+    l.parts = oldParts.filter(p => p && p.id).map(p => ({ id: p.id, title: p.title || '' }));
+    l.headings = (Array.isArray(l.headings) ? l.headings : []).map(normalizeHeading);
+    l.steps = (Array.isArray(l.steps) ? l.steps : []).map(s => ({ id: (s && s.id) || uid(), text: (s && s.text) || '', done: !!(s && s.done) }));
+    l.summary = typeof l.summary === 'string' ? l.summary : '';
+    l.audio = (Array.isArray(l.audio) ? l.audio : []).filter(a => a && a.data).map(normalizeAudio);
+  }
+  // أي عنوان فرعي بيشاور على جزء مش موجود يبقى من غير جزء
+  const ids = l.parts.map(p => p.id);
+  l.headings.forEach(h => { if (h.partId && ids.indexOf(h.partId) < 0) h.partId = null; });
+  delete l.__migrated;
   return l;
 }
+
 function loadState(){
   try {
     const raw = localStorage.getItem(KEY);
@@ -110,7 +164,9 @@ function loadState(){
     const base = blankState();
     s.prefs = Object.assign(base.prefs, s.prefs || {});
     s.lessons = Array.isArray(s.lessons) ? s.lessons.map(normalizeLesson) : [];
-    s.v = 1;
+    s.__migrated = s.v !== 3;
+    s.lessons.forEach(l => { delete l.__migrated; });
+    s.v = 3;
     return s;
   } catch (e) {
     return blankState();
@@ -135,9 +191,21 @@ function lessonById(id){ return state.lessons.find(l => l.id === id) || null; }
 function touch(l){ l.updated = Date.now(); }
 
 function progressOf(l){
-  const total = l.headings.length + l.steps.length;
-  const done = l.headings.filter(h => h.done).length + l.steps.filter(s => s.done).length;
+  const total = (l.headings ? l.headings.length : 0) + (l.steps ? l.steps.length : 0);
+  const done = (l.headings ? l.headings.filter(h => h.done).length : 0) + (l.steps ? l.steps.filter(s => s.done).length : 0);
   return { total, done, pct: total ? Math.round(done / total * 100) : 0 };
+}
+function partProgress(l, partId){
+  const hs = l.headings.filter(h => h.partId === partId);
+  return { total: hs.length, done: hs.filter(h => h.done).length };
+}
+function fmtDur(sec){
+  sec = Math.round(sec || 0);
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+function allAudio(l){
+  return (l.parts || []).reduce((n, p) => n + (p.audio ? p.audio.length : 0), 0);
 }
 
 /* ---------- toast ---------- */

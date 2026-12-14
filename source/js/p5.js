@@ -21,6 +21,8 @@ function handleResize(){
 
 function boot(){
   state = loadState();
+  // أول فتح بعد التحديث: نحوّل بيانات النسخة القديمة للشكل الجديد ونحفظها مرة واحدة
+  if (state.__migrated){ delete state.__migrated; persist(true); }
   applyPrefs();
   render();
 

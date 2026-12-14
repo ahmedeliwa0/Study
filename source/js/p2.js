@@ -22,17 +22,20 @@ function lessonCard(l){
   const p = progressOf(l);
   const card = el('button', { class: 'card', 'data-id': l.id });
   const done = p.total > 0 && p.done === p.total;
+  const hasSummary = !!(l.summary && l.summary.trim());
   card.innerHTML =
     (done ? '<span class="done-badge">خلص</span>' : '') +
     '<div class="card-top"><h2>' + esc(l.title || 'درس من غير عنوان') + '</h2></div>' +
-    '<div class="when">' + ICON.cal + '<span>' + esc(fmtDate(l.date)) + '</span></div>' +
+    '<div class="when">' + ICON.cal + '<span>' + esc(fmtDate(l.date)) + '</span>' +
+      (l.parts.length > 1 ? '<span class="tag">' + l.parts.length + ' أجزاء</span>' : '') +
+    '</div>' +
     (p.total ? '<div class="bar"><i style="width:' + p.pct + '%"></i></div>' : '') +
     '<div class="card-foot">' +
       '<span>' + (p.total ? p.done + ' من ' + p.total + ' خلصوا' : 'لسه فاضي') + '</span>' +
       '<span class="dot"></span>' +
-      '<span>' + (l.strokes.length ? 'فيه رسم' : 'من غير رسم') + '</span>' +
+      '<span>' + (l.sources.length ? l.sources.length + ' مصدر' : 'من غير مصادر') + '</span>' +
       '<span class="marks" style="margin-inline-start:auto">' +
-        (l.headings.length ? ICON.book : '') + (l.summary ? ICON.note : '') +
+        ((l.audio && l.audio.length) ? ICON.mic : '') + (l.strokes.length ? ICON.pen : '') + (hasSummary ? ICON.note : '') +
       '</span>' +
     '</div>';
   card.addEventListener('click', () => go('lesson', l.id));
@@ -104,9 +107,12 @@ function newLesson(){
     id: uid(),
     title: '',
     date: todayISO(),
-    headings: [{ id: uid(), text: '', done: false, sub: false }],
+    sources: [],
+    parts: [],
+    headings: [{ id: uid(), text: '', done: false, sub: false, partId: null }],
     steps: [],
     summary: '',
+    audio: [],
     strokes: [],
     created: Date.now(),
     updated: Date.now()
@@ -118,24 +124,32 @@ function newLesson(){
 }
 
 function createDemoLesson(){
+  const p1 = uid(), p2 = uid();
   const l = normalizeLesson({
     id: uid(),
     title: 'مثال: قانون أوم',
     date: todayISO(),
+    sources: [
+      { id: uid(), text: 'الكتاب — فصل الكهربية، صفحة ٤٥' },
+      { id: uid(), text: 'ملزمة المحاضرة الرابعة' }
+    ],
+    parts: [{ id: p1, title: 'التعريفات' }, { id: p2, title: 'المسائل' }],
     headings: [
-      { id: uid(), text: 'المقاومة الكهربية', done: false, sub: false },
-      { id: uid(), text: 'تعريف المقاومة ووحدة قياسها', done: false, sub: true },
-      { id: uid(), text: 'قانون أوم', done: false, sub: false },
-      { id: uid(), text: 'العلاقة بين الجهد والتيار', done: false, sub: true },
-      { id: uid(), text: 'المقاومات على التوالي والتوازي', done: false, sub: false }
+      { id: uid(), text: 'المقاومة الكهربية', done: false, sub: false, partId: null },
+      { id: uid(), text: 'تعريف المقاومة ووحدة قياسها', done: false, sub: true, partId: p1 },
+      { id: uid(), text: 'قانون أوم', done: false, sub: false, partId: null },
+      { id: uid(), text: 'العلاقة بين الجهد والتيار', done: false, sub: true, partId: p1 },
+      { id: uid(), text: 'المقاومات على التوالي والتوازي', done: false, sub: false, partId: null },
+      { id: uid(), text: 'مسألة: مقاومتان على التوالي', done: false, sub: true, partId: p2 },
+      { id: uid(), text: 'مسألة: مقاومتان على التوازي', done: false, sub: true, partId: p2 }
     ],
     steps: [
       { id: uid(), text: 'أقرا العنوان مرة وأكتب اللي فاكره من الأول', done: false },
       { id: uid(), text: 'أفكك العنوان لعناصره وأسأل نفسي: إيه اللي محتاجه عشان أفهمه؟', done: false },
-      { id: uid(), text: 'أذاكر كل عنوان فرعي وأقفل الكتاب وأشرحه لنفسي', done: false },
-      { id: uid(), text: 'أحل مسألتين على القانون', done: false }
+      { id: uid(), text: 'أحل مسألتين على القانون وأقفل الكتاب وأعيدهم', done: false }
     ],
-    summary: 'المقاومة هي معارضة المادة لمرور التيار، ووحدة قياسها الأوم. قانون أوم: الجهد = التيار × المقاومة. وكل ما المقاومة تزيد والتيار ثابت، الجهد يزيد.',
+    summary: 'المقاومة هي معارضة المادة لمرور التيار، ووحدة قياسها الأوم. قانون أوم: الجهد = التيار × المقاومة.',
+    audio: [],
     strokes: [],
     created: Date.now(),
     updated: Date.now()
