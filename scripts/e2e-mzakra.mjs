@@ -111,18 +111,32 @@ if (!lesson.title) fail('the lesson screen opened empty');
 await sleep(600);
 await shot('shot-2-lesson.png');
 
-// back from a lesson -> list
-adb('shell', 'input', 'keyevent', '4');
-await sleep(1200);
-const backToList = await evaluate("JSON.stringify({cards:document.querySelectorAll('.card').length, lesson:!!document.getElementById('titleInput')})");
-log('after back', backToList);
-if (JSON.parse(backToList).lesson) fail('back from a lesson did not return to the list');
+// back from a lesson -> list. The key event is retried once if the WebView never got the
+// first one (a key press that lands before the page has focus is simply lost), and the
+// result is polled instead of sampled at a fixed moment.
+const onLesson = () => evaluate("!!document.getElementById('titleInput')");
+const sheetUp = () => evaluate("!!document.querySelector('.sheet.on')");
+const pressBack = async () => { adb('shell', 'input', 'keyevent', '4'); };
+await pressBack();
+let wentBack = false;
+for (let i = 0; i < 12; i++){
+  await sleep(500);
+  if (!(await onLesson())) { wentBack = true; break; }
+  if (i === 3 && (await onLesson()) && !(await sheetUp())) await pressBack();
+}
+if (!wentBack) fail('back from a lesson did not return to the list');
+log('after back', await evaluate("JSON.stringify({cards:document.querySelectorAll('.card').length, lesson:!!document.getElementById('titleInput')})"));
 await shot('shot-3-list.png');
 
 // back at the root -> the question
-adb('shell', 'input', 'keyevent', '4');
-await sleep(1500);
-const asked = await evaluate("(document.querySelector('.sheet.on')||{}).innerText||''");
+await pressBack();
+let asked = '';
+for (let i = 0; i < 12; i++){
+  await sleep(500);
+  asked = await evaluate("(document.querySelector('.sheet.on')||{}).innerText||''");
+  if (/تخرج/.test(asked)) break;
+  if (i === 3 && !asked) await pressBack();
+}
 log('exit sheet', JSON.stringify(asked.slice(0, 60)));
 if (!/تخرج/.test(asked)) fail('back at the list did not ask before leaving');
 if (!running()) fail('back at the list closed the app instead of asking');
@@ -141,8 +155,8 @@ log('sync chip:', chip);
 
 // exit really closes the app. The process can stay cached for a while after the activity
 // finishes, so the check is the task/activity state (what the phone shows), not pidof.
-adb('shell', 'input', 'keyevent', '4');
-await sleep(1300);
+await pressBack();
+for (let i = 0; i < 10; i++){ await sleep(400); if (/خروج/.test(await evaluate("(document.querySelector('.sheet.on')||{}).innerText||''"))) break; }
 const clicked = await evaluate("(function(){const b=[...document.querySelectorAll('.sheet .list-row')].find(x=>/خروج/.test(x.innerText));if(b){b.click();return true}return false})()");
 if (!clicked) fail('the exit row was not on the screen to click');
 const topActivity = () => {
