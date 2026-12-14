@@ -1,0 +1,12 @@
+{
+  "appId": "com.ahmedeliwa.mzakra",
+  "appName": "مذاكرة",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "webContentsDebuggingEnabled": true
+  },
+  "loggingBehavior": "production"
+}

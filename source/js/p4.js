@@ -300,11 +300,13 @@ function openSheet(build){
   document.body.appendChild(sheet);
   requestAnimationFrame(() => { scrim.classList.add('on'); sheet.classList.add('on'); });
   const close = () => {
+    if (window.__sheetClose === close) window.__sheetClose = null;
     scrim.classList.remove('on'); sheet.classList.remove('on');
     setTimeout(() => { scrim.remove(); sheet.remove(); }, 280);
     if (history.state && history.state.sheet){ try { history.back(); } catch (e) {} }
   };
   scrim.addEventListener('click', close);
+  window.__sheetClose = close;
   build(sheet, close);
   return close;
 }

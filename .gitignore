@@ -1,2 +1,8 @@
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/
+android/local.properties
 node_modules/
-.DS_Store
+dist/
+.android-user-home/

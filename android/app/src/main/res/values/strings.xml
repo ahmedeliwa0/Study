@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">مذاكرة</string>
+    <string name="title_activity_main">مذاكرة</string>
+    <string name="package_name">com.ahmedeliwa.mzakra</string>
+    <string name="custom_url_scheme">com.ahmedeliwa.mzakra</string>
+</resources>
