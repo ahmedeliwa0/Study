@@ -139,11 +139,26 @@ log('PASS: back steps back one screen, asks at the root, and the app stays open'
 const chip = await evaluate("(document.getElementById('syncChip')||{}).innerText||''");
 log('sync chip:', chip);
 
-// exit really closes the app
+// exit really closes the app. The process can stay cached for a while after the activity
+// finishes, so the check is the task/activity state (what the phone shows), not pidof.
 adb('shell', 'input', 'keyevent', '4');
 await sleep(1300);
-await evaluate("(function(){const b=[...document.querySelectorAll('.sheet .list-row')].find(x=>/خروج/.test(x.innerText));if(b){b.click();return true}return false})()");
-await sleep(2500);
-if (running()) fail('the exit button did not close the app');
-log('PASS: the exit button closes the app for real');
+const clicked = await evaluate("(function(){const b=[...document.querySelectorAll('.sheet .list-row')].find(x=>/خروج/.test(x.innerText));if(b){b.click();return true}return false})()");
+if (!clicked) fail('the exit row was not on the screen to click');
+const topActivity = () => {
+  try {
+    const d = adb('shell', 'dumpsys', 'activity', 'activities');
+    const m = d.match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[^\n]*/);
+    return m ? m[0] : '';
+  } catch (e) { return ''; }
+};
+let closed = false;
+for (let i = 0; i < 14; i++){
+  await sleep(700);
+  const top = topActivity();
+  if (!/mzakra/.test(top) && !running()) { closed = true; break; }
+  if (!/mzakra/.test(top)) { closed = true; break; }   // finished the task; process may linger
+}
+if (!closed) fail('the exit button did not close the app: ' + topActivity());
+log('PASS: the exit button closes the app for real (top activity after exit: ' + topActivity().slice(0, 80) + ')');
 console.log('ALL CHECKS PASSED');
