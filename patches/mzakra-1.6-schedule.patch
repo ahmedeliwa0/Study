@@ -1,0 +1,346 @@
+--- index.16.html	2026-12-17 01:18:10.088839058 +0200
++++ index.html	2026-12-17 01:18:10.112674027 +0200
+@@ -233,6 +233,18 @@
+ }
+ .add-row svg{width:16px; height:16px}
+ 
++/* ---------- تاب الجدول ---------- */
++.tabs{margin:12px 0 4px}
++.subj{background:var(--card); border:1px solid var(--line); border-radius:var(--r);
++  box-shadow:var(--shadow-sm); padding:12px 12px 0}
++.subj-head{display:flex; align-items:flex-start; gap:8px}
++.subj-name{flex:1; min-width:0; resize:none; padding:2px 0; font-weight:800; font-size:1rem; line-height:1.5; color:var(--ink)}
++.subj-name::placeholder{color:#bdb5a6; font-weight:600}
++.subj-count{flex:none; margin-top:4px; font-size:.72rem; font-weight:800; color:var(--accent-ink);
++  background:var(--accent-soft); padding:4px 9px; border-radius:99px; white-space:nowrap}
++.subj .bar{margin:10px 0 12px}
++.subj-chaps{margin:0 -12px; border-top:1px solid #f0ebe0}
++
+ .summary{
+   background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+   box-shadow:var(--shadow-sm); padding:14px; overflow:hidden; position:relative;
+@@ -565,7 +577,7 @@
+ let saveTimer = null;
+ 
+ function blankState(){
+-  return { v: 4, prefs: { bg: 'lines', fs: 1 }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0, idx: {} } };
++  return { v: 4, prefs: { bg: 'lines', fs: 1 }, lessons: [], schedule: [], scheduleUpdated: 0, tombs: {}, big: {}, sync: { on: true, last: 0, idx: {} } };
+ }
+ function normalizeAudio(a){
+   a = a || {};
+@@ -647,6 +659,8 @@
+     s.lessons = Array.isArray(s.lessons) ? s.lessons.map(normalizeLesson) : [];
+     s.tombs = (s.tombs && typeof s.tombs === 'object') ? s.tombs : {};
+     s.big = (s.big && typeof s.big === 'object') ? s.big : {};
++    s.schedule = normalizeSchedule(s.schedule);
++    s.scheduleUpdated = Number(s.scheduleUpdated) || 0;
+     s.sync = Object.assign({ on: true, last: 0, idx: {} }, s.sync || {});
+     if (!s.sync.idx || typeof s.sync.idx !== 'object') s.sync.idx = {};
+     s.__migrated = s.v !== 4;
+@@ -736,6 +750,8 @@
+     const l = lessonById(route.id);
+     if (!l) { route = { name: 'list', id: null }; return render(); }
+     renderLesson(app, l);
++  } else if (route.name === 'schedule'){
++    renderSchedule(app);
+   } else {
+     renderList(app);
+   }
+@@ -746,7 +762,21 @@
+    ============================================================ */
+ let searchQuery = '';
+ 
+-function topbarList(){
++function topbarList(mode){
++  if (mode === 'schedule'){
++    const subs = state.schedule.length;
++    let sDone = 0, sTotal = 0;
++    state.schedule.forEach(s => { const p = subjProgress(s); sDone += p.done; sTotal += p.total; });
++    const bar = el('header', { class: 'topbar' });
++    bar.innerHTML =
++      '<div class="grow">' +
++        '<h1>مذاكرة <span class="saved-pill" id="savedPill">محفوظ</span></h1>' +
++        '<div class="sub">' + (subs ? (subs + (subs === 1 ? ' مادة' : ' مواد') + ' · ' + sDone + ' من ' + sTotal + ' فصول') : 'موادك وفصولها') + '</div>' +
++        '<button class="sync-chip" id="syncChip"><i></i><span>المزامنة</span></button>' +
++      '</div>' +
++      '<button class="icon-btn" id="gearBtn" aria-label="الإعدادات">' + ICON.gear + '</button>';
++    return bar;
++  }
+   const total = state.lessons.length;
+   let allDone = 0, allTotal = 0;
+   state.lessons.forEach(l => { const p = progressOf(l); allDone += p.done; allTotal += p.total; });
+@@ -791,6 +821,7 @@
+ 
+   const main = el('main', { class: 'screen' });
+   const wrap = el('div', { class: 'wrap' });
++  wrap.appendChild(tabsBar('list'));
+ 
+   if (state.lessons.length){
+     const search = el('div', { class: 'search' });
+@@ -2069,7 +2100,7 @@
+   window.addEventListener('popstate', () => {
+     if (drawState.on && window.__closeDraw){ window.__closeDraw(); return; }
+     if ($('#sumFull') && typeof window.__closeSumFull === 'function'){ window.__closeSumFull(); return; }
+-    if (route.name === 'lesson'){
++    if (route.name === 'lesson' || route.name === 'schedule'){
+       route = { name: 'list', id: null };
+       render();
+       window.scrollTo(0, 0);
+@@ -2460,14 +2491,26 @@
+   return await r.json().catch(() => ({}));
+ }
+ 
+-async function fbReadIndex(c){
++async function fbReadMeta(c){
+   const d = await fbGet(c, fbIdxUrl(c.uid));
+-  const raw = d && d.fields && d.fields.ids && d.fields.ids.stringValue;
+-  if (!raw) return [];
+-  try { const a = JSON.parse(raw); return Array.isArray(a) ? a : []; } catch (e) { return []; }
++  const f = (d && d.fields) || {};
++  let ids = [];
++  try { ids = JSON.parse((f.ids && f.ids.stringValue) || '[]'); } catch (e) { ids = []; }
++  return {
++    ids: Array.isArray(ids) ? ids : [],
++    schedule: (f.schedule && f.schedule.stringValue) || '',
++    scheduleAt: Number((f.scheduleAt && f.scheduleAt.integerValue) || 0)
++  };
+ }
+-async function fbWriteIndex(c, entries){
+-  return fbPatch(c, fbIdxUrl(c.uid), { ids: JSON.stringify(entries), updatedAt: Date.now() });
++async function fbReadIndex(c){ return (await fbReadMeta(c)).ids; }
++// نفس المستند فيه فهرس الدروس والجدول — عشان الجدول يتزامن من غير مسار جديد
++async function fbWriteMeta(c, entries, schedule, scheduleAt){
++  return fbPatch(c, fbIdxUrl(c.uid), {
++    ids: JSON.stringify(entries),
++    updatedAt: Date.now(),
++    schedule: schedule || '',
++    scheduleAt: scheduleAt || 0
++  });
+ }
+ 
+ /* اللي بيتبعت للسحابة: الدرس كله، والتسجيلات بمعلوماتها بس (مرجع درايف) — مش البايتات.
+@@ -2517,17 +2560,32 @@
+   setSync('busy');
+   try {
+     let c = await fbAuth();
+-    let idx;
+-    try { idx = await fbReadIndex(c); }
++    let meta;
++    try { meta = await fbReadMeta(c); }
+     catch (e){
+       if (e.code !== 'auth') throw e;
+       c = await fbAuth(true);
+-      idx = await fbReadIndex(c);
++      meta = await fbReadMeta(c);
+     }
+     const imap = {};
+-    idx.forEach(e => { if (e && e.id) imap[e.id] = { id: e.id, ts: +(e.ts || 0), del: !!e.del }; });
++    meta.ids.forEach(e => { if (e && e.id) imap[e.id] = { id: e.id, ts: +(e.ts || 0), del: !!e.del }; });
+     let dirty = false, changed = false, skipped = 0;
+ 
++    // الجدول: الأحدث يكسب، زي الدروس
++    let schChanged = false, schDirty = false;
++    if (meta.schedule && meta.scheduleAt > (state.scheduleUpdated || 0)){
++      try {
++        const arr = JSON.parse(meta.schedule);
++        if (Array.isArray(arr)){
++          state.schedule = normalizeSchedule(arr);
++          state.scheduleUpdated = meta.scheduleAt;
++          schChanged = true;
++        }
++      } catch (e) {}
++    } else if ((state.scheduleUpdated || 0) > meta.scheduleAt){
++      schDirty = true;
++    }
++
+     // السحب: السحابة هي الأصل. الدرس المفتوح دلوقتي مش بنلمسه عشان الكتابة ماتتقطعش.
+     for (const id in imap){
+       const e = imap[id], local = lessonById(id), tomb = state.tombs[id] || 0;
+@@ -2573,14 +2631,18 @@
+       dirty = true;
+     }
+ 
+-    if (dirty) await fbWriteIndex(c, Object.keys(imap).map(k => imap[k]));
++    if (dirty || schDirty){
++      await fbWriteMeta(c, Object.keys(imap).map(k => imap[k]),
++        schDirty ? JSON.stringify(state.schedule) : meta.schedule,
++        schDirty ? state.scheduleUpdated : meta.scheduleAt);
++    }
+ 
+     syncWriting = true;
+     state.sync.last = Date.now();
+     state.sync.idx = imap;
+     persist(true);
+     syncWriting = false;
+-    if (changed && route.name === 'list') render();
++    if ((changed || schChanged) && (route.name === 'list' || route.name === 'schedule')) render();
+     setSync(skipped ? 'partial' : 'ok', skipped ? (skipped + ' درس أكبر من حد Firebase') : '');
+   } catch (e){
+     const code = (e && e.code) || 'err';
+@@ -2726,7 +2788,7 @@
+       if (window.__sheetClose){ window.__sheetClose(); return true; }
+       if (typeof drawState !== 'undefined' && drawState.on && window.__closeDraw){ window.__closeDraw(); return true; }
+       if ($('#sumFull') && typeof window.__closeSumFull === 'function'){ window.__closeSumFull(); return true; }
+-      if (route.name === 'lesson'){ go('list'); return true; }
++      if (route.name === 'lesson' || route.name === 'schedule'){ go('list'); return true; }
+       askExit();
+       return true;
+     } catch (e) { return false; }
+@@ -3420,6 +3482,157 @@
+   else if (driveWanted && drivePending().length) driveLater(2500);
+ }
+ 
++/* ============================================================
++   تاب الجدول: المواد وفصولها
++   ============================================================ */
++function normalizeChapter(c){
++  c = c || {};
++  return { id: c.id || uid(), name: typeof c.name === 'string' ? c.name : '', done: !!c.done };
++}
++function normalizeSubject(s){
++  s = s || {};
++  return {
++    id: s.id || uid(),
++    name: typeof s.name === 'string' ? s.name : '',
++    chapters: Array.isArray(s.chapters) ? s.chapters.map(normalizeChapter) : []
++  };
++}
++function normalizeSchedule(a){
++  return Array.isArray(a) ? a.map(normalizeSubject) : [];
++}
++function subjProgress(s){
++  const total = s.chapters.length;
++  const done = s.chapters.filter(c => c.done).length;
++  return { done: done, total: total, pct: total ? Math.round(done / total * 100) : 0 };
++}
++function scheduleTouch(){ state.scheduleUpdated = Date.now(); persist(); }
++
++function tabsBar(active){
++  const wrap = el('div', { class: 'tabs' });
++  const seg = el('div', { class: 'seg' });
++  [['list', 'الدروس'], ['schedule', 'الجدول']].forEach(pair => {
++    const b = el('button', { class: pair[0] === active ? 'on' : '', text: pair[1] });
++    b.addEventListener('click', () => { if (route.name !== pair[0]) go(pair[0]); });
++    seg.appendChild(b);
++  });
++  wrap.appendChild(seg);
++  return wrap;
++}
++
++function renderSchedule(app){
++  app.appendChild(topbarList('schedule'));
++
++  const main = el('main', { class: 'screen' });
++  const wrap = el('div', { class: 'wrap' });
++  wrap.appendChild(tabsBar('schedule'));
++  const list = el('div', { class: 'cards', id: 'subjCards' });
++  wrap.appendChild(list);
++  main.appendChild(wrap);
++  app.appendChild(main);
++
++  const fab = el('button', { class: 'fab', id: 'newSubject', 'aria-label': 'مادة جديدة' }, ICON.plus);
++  fab.addEventListener('click', addSubject);
++  app.appendChild(fab);
++
++  function paint(){
++    list.innerHTML = '';
++    if (!state.schedule.length){
++      const em = el('div', { class: 'empty' });
++      em.innerHTML =
++        '<div class="art">' + ICON.book + '</div>' +
++        '<h3>ابدأ بمادة</h3>' +
++        '<div class="cta"><button class="btn primary" id="newFirstSubj">' + ICON.plus + ' مادة</button></div>';
++      list.appendChild(em);
++      $('#newFirstSubj', em).addEventListener('click', addSubject);
++      return;
++    }
++    state.schedule.forEach(s => list.appendChild(subjectCard(s, paint)));
++  }
++  paint();
++
++  $('#gearBtn', app).addEventListener('click', openSettings);
++  const chip = $('#syncChip', app);
++  if (chip) chip.addEventListener('click', openSyncSheet);
++  paintSyncChip();
++}
++
++function addSubject(){
++  const s = normalizeSubject({ id: uid(), name: '', chapters: [normalizeChapter({ name: '' })] });
++  state.schedule.push(s);
++  scheduleTouch(); persist(true);
++  render();
++  setTimeout(() => {
++    const cards = $$('#subjCards .subj');
++    const last = cards[cards.length - 1];
++    const t = last ? $('.subj-name', last) : null;
++    if (t) t.focus();
++  }, 120);
++}
++
++function subjectCard(s, repaint){
++  const p = subjProgress(s);
++  const card = el('section', { class: 'subj', 'data-id': s.id });
++
++  const head = el('div', { class: 'subj-head' });
++  const name = el('textarea', { class: 'subj-name', rows: '1', placeholder: 'اسم المادة' });
++  name.value = s.name || '';
++  name.addEventListener('input', () => { s.name = name.value; autosize(name); scheduleTouch(); });
++  const count = el('span', { class: 'subj-count', text: p.total ? (p.done + ' من ' + p.total + ' فصول') : 'مفيش فصول' });
++  const del = el('button', { class: 'mini', 'aria-label': 'امسح المادة' }, ICON.trash);
++  del.addEventListener('click', () => {
++    const i = state.schedule.indexOf(s);
++    if (i < 0) return;
++    state.schedule.splice(i, 1);
++    scheduleTouch(); persist(true); repaint();
++    toast('اتمسحت المادة', { label: 'تراجع', run: () => { state.schedule.splice(i, 0, s); scheduleTouch(); persist(true); repaint(); } });
++  });
++  head.appendChild(name); head.appendChild(count); head.appendChild(del);
++  card.appendChild(head);
++  if (p.total) card.appendChild(el('div', { class: 'bar' }, '<i style="width:' + p.pct + '%"></i>'));
++
++  const chaps = el('div', { class: 'subj-chaps' });
++  s.chapters.forEach(c => chaps.appendChild(chapterRow(s, c, repaint)));
++
++  const add = el('button', { class: 'add-row', 'aria-label': 'فصل جديد' });
++  add.innerHTML = ICON.plus + '<span>فصل</span>';
++  add.addEventListener('click', () => {
++    s.chapters.push(normalizeChapter({ name: '' }));
++    scheduleTouch(); persist(true); repaint();
++    setTimeout(() => {
++      const rows = $$('#subjCards .subj[data-id="' + s.id + '"] .row .txt');
++      const t = rows[rows.length - 1];
++      if (t) t.focus();
++    }, 90);
++  });
++  chaps.appendChild(add);
++  card.appendChild(chaps);
++
++  requestAnimationFrame(() => autosize(name));
++  return card;
++}
++
++function chapterRow(s, c, repaint){
++  const row = el('div', { class: 'row' + (c.done ? ' done' : '') });
++  const chk = el('button', { class: 'check' + (c.done ? ' on' : ''), 'aria-label': 'خلص' }, ICON.check);
++  chk.addEventListener('click', () => { c.done = !c.done; scheduleTouch(); persist(); repaint(); });
++  const ta = el('textarea', { class: 'txt', rows: '1', placeholder: 'اسم الفصل' });
++  ta.value = c.name || '';
++  ta.addEventListener('input', () => { c.name = ta.value; autosize(ta); scheduleTouch(); });
++  const del = el('button', { class: 'mini', 'aria-label': 'امسح الفصل' }, ICON.trash);
++  const acts = el('div', { class: 'acts' });
++  acts.appendChild(del);
++  del.addEventListener('click', () => {
++    const i = s.chapters.indexOf(c);
++    if (i < 0) return;
++    s.chapters.splice(i, 1);
++    scheduleTouch(); persist(true); repaint();
++    toast('اتمسح الفصل', { label: 'تراجع', run: () => { s.chapters.splice(i, 0, c); scheduleTouch(); persist(true); repaint(); } });
++  });
++  row.appendChild(chk); row.appendChild(ta); row.appendChild(acts);
++  requestAnimationFrame(() => autosize(ta));
++  return row;
++}
++
+ </script>
+ </body>
+ </html>
