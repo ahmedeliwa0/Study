@@ -1,0 +1,45 @@
+rules_version = '2';
+
+// مذاكرة — قواعد Firestore
+// ---------------------------------------------------------------------------
+// دروس المستخدم تحت users/{uid} بس، ومحدش يقرا أو يكتب تحت uid مش بتاعه.
+// الهوية بتيجي من Firebase Auth (تسجيل دخول جوجل)، فـuid ثابت لكل حساب
+// على أي جهاز.
+//
+// ملاحظة مقصودة: القاعدة بتسمح لأي مستخدم مسجّل (بما فيهم الحساب المجهول
+// القديم من نسخة 1.5) بمساحته هو. ده اللي بيخلّي الترحيل يقدر يقرا دروس
+// الحساب القديم اللي على نفس الجهاز. التطبيق نفسه بيكتب بس تحت حساب جوجل.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function owner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow get, list, create, update, delete: if owner(uid);
+
+      match /lessons/{lessonId} {
+        allow get, list, create, update, delete: if owner(uid);
+      }
+
+      match /meta/{docId} {
+        allow get, list, create, update, delete: if owner(uid);
+      }
+
+      // أي حاجة جديدة تحت نفس المستخدم في المستقبل
+      match /{document=**} {
+        allow get, list, create, update, delete: if owner(uid);
+      }
+    }
+
+    // أي مسار تاني مقفول
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
