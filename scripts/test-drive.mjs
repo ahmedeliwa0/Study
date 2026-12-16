@@ -25,11 +25,12 @@ function check(name, ok, detail) {
 /* ---------- نسخة الاختبار ---------- */
 mkdirSync(TMP, { recursive: true });
 const built = readFileSync(join(ROOT, 'index.html'), 'utf8');
-if (built.indexOf("const DRIVE_CLIENT_ID = '';") < 0) {
-  console.error('index.html مش فيه سطر DRIVE_CLIENT_ID الفاضي — الاختبار مش هيقدر يظبط عميل تجريبي');
+const cidRe = /const DRIVE_CLIENT_ID = '[^']*';/;
+if (!cidRe.test(built)) {
+  console.error('index.html مش فيه سطر DRIVE_CLIENT_ID — الاختبار مش هيقدر يظبط عميل تجريبي');
   process.exit(1);
 }
-writeFileSync(join(TMP, 'index.html'), built.replace("const DRIVE_CLIENT_ID = '';", "const DRIVE_CLIENT_ID = 'test-client.apps.googleusercontent.com';"));
+writeFileSync(join(TMP, 'index.html'), built.replace(cidRe, "const DRIVE_CLIENT_ID = 'test-client.apps.googleusercontent.com';"));
 for (const f of ['sw.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png']) {
   if (existsSync(join(ROOT, f))) copyFileSync(join(ROOT, f), join(TMP, f));
 }

@@ -1850,7 +1850,7 @@ function syncBoot(){
      كل تسجيل ليه مفتاح ثابت (a.key) فمفيش ملفات مكررة لو الرفع اتعاد.
    ============================================================ */
 
-const DRIVE_CLIENT_ID = ''; // ← Client ID (Web application) من Google Cloud
+const DRIVE_CLIENT_ID = '23416364572-ttgep4qcaepsael88lgtqm7l5b9kltpc.apps.googleusercontent.com'; // ← Client ID (Web application) من Google Cloud — مشروع study-1e789
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DRIVE_FOLDER_NAME = 'مذاكرة';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';

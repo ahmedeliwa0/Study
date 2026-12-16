@@ -93,7 +93,7 @@
 سطر واحد في أول `js/p8.js`:
 
 ```js
-const DRIVE_CLIENT_ID = ''; // ← Client ID (Web application) من Google Cloud
+const DRIVE_CLIENT_ID = '23416364572-ttgep4qcaepsael88lgtqm7l5b9kltpc.apps.googleusercontent.com'; // ← Client ID (Web application) من Google Cloud
 ```
 
 لازم يكون OAuth client من نوع **Web application** في مشروع `study-1e789`، ومضاف فيه
@@ -101,8 +101,8 @@ const DRIVE_CLIENT_ID = ''; // ← Client ID (Web application) من Google Cloud
 هتجرّب محليًا). Google Drive API لازم تكون متفعّلة في نفس المشروع. مفيش client secret —
 الصفحة بتستخدم Google Identity Services وبتاخد access token لمدة ساعة.
 
-لحد ما السطر ده يتظبط، التطبيق بيشتغل عادي جدًا والتسجيلات بتفضل على الجهاز، والإعدادات
-بتقول «لسه محتاج صلاحية من جوجل».
+لو السطر ده فاضي (نسخة من غير إعداد)، التطبيق بيشتغل عادي جدًا والتسجيلات بتفضل على الجهاز،
+والإعدادات بتقول «لسه محتاج صلاحية من جوجل».
 
 ### حدود معروفة
 - اللي على درايف **مبيتفتحش أوفلاين** (بيحتاج نت + صلاحية وقت التشغيل).
