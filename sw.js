@@ -1,7 +1,7 @@
 /* مذاكرة — service worker
    الشبكة الأول للصفحة (عشان أي تحديث يوصل على طول)، والكاش لو مفيش نت.
    ملف واحد هو التطبيق كله، فاللي بيتكاش هو الصفحة + المانيفست + الأيقونات. */
-const CACHE = 'mzakra-1.3';
+const CACHE = 'mzakra-1.5-v1';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
