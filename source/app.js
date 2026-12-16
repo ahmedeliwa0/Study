@@ -1923,16 +1923,28 @@ function driveStateWrite(o){ try { sessionStorage.setItem(DRIVE_STATE, JSON.stri
 function driveStateClear(){ try { sessionStorage.removeItem(DRIVE_STATE); } catch (e) {} }
 function driveTokSave(){
   try {
-    if (driveTok && driveTok.token) sessionStorage.setItem(DRIVE_TOK, JSON.stringify(driveTok));
-    else sessionStorage.removeItem(DRIVE_TOK);
+    if (driveTok && driveTok.token) localStorage.setItem(DRIVE_TOK, JSON.stringify(driveTok));
+    else localStorage.removeItem(DRIVE_TOK);
   } catch (e) {}
 }
 function driveTokLoad(){
   try {
-    const t = JSON.parse(sessionStorage.getItem(DRIVE_TOK) || 'null');
+    const t = JSON.parse(localStorage.getItem(DRIVE_TOK) || 'null');
     if (t && t.token && t.exp - 30000 > Date.now()){ driveTok = t; return true; }
   } catch (e) {}
   return false;
+}
+/* هل نقدر نعمل تنقّل لجوجل ونرجع لنفس الصفحة؟
+   لازم الصفحة تكون على العنوان المسجل في Google (أو localhost للتطوير).
+   في الغلاف المثبّت الصفحة على https://localhost ومفيش redirect بيرجع لها،
+   فبنقول للمستخدم بصراحة بدل ما نطلّعه على كروم ويرجع من غير حاجة. */
+function driveCanRedirect(){
+  try {
+    const canon = new URL(DRIVE_CANONICAL);
+    if (location.origin === canon.origin) return true;
+    const h = location.hostname;
+    return h === '127.0.0.1' || h === 'localhost' && location.protocol === 'http:';
+  } catch (e) { return false; }
 }
 function driveIntentSet(){
   try { sessionStorage.setItem(DRIVE_INTENT, JSON.stringify({ at: Date.now() })); } catch (e) {}
@@ -1949,6 +1961,11 @@ function driveNoAuto(){ try { sessionStorage.setItem(DRIVE_NOAUTO, '1'); } catch
 function driveAutoBlocked(){ try { return sessionStorage.getItem(DRIVE_NOAUTO) === '1'; } catch (e) { return false; } }
 
 function driveStartRedirect(prompt){
+  if (!driveCanRedirect()){
+    driveNoteSet('warn', 'الربط من التطبيق المثبّت محتاج تحديث الغلاف');
+    toast('الربط بجوجل بيشتغل من نسخة الويب — التطبيق المثبّت محتاج تحديث');
+    return;
+  }
   const a = driveAuthUrl(prompt);
   driveStateWrite({ state: a.state, at: Date.now(), prompt: prompt || '' });
   driveNoteSet('busy', 'بيفتح جوجل…');
@@ -1998,7 +2015,7 @@ async function driveEnsureToken(interactive){
   if (driveReady()) return driveTok.token;
   if (!driveConfigured()) throw { code: 'noconf' };
   if (navigator.onLine === false) throw { code: 'offline' };
-  if (interactive){
+  if (interactive && driveCanRedirect()){
     // تنقّل كامل — الصفحة هتخرج وترجع بالتوكن
     driveStartRedirect('consent');
     throw { code: 'redirect' };
@@ -2017,6 +2034,7 @@ function driveSilentRedirect(){
 
 function driveMaybeRenew(){
   if (!driveConfigured() || !driveWanted || driveReady()) return;
+  if (!driveCanRedirect()) return;
   if (navigator.onLine === false) return;
   if (!drivePending().length) return;
   if (driveAutoBlocked()) return;
@@ -2247,6 +2265,12 @@ async function driveRunQueue(manual){
     }
   } catch (e) { failed = e; }
   finally { driveRunning = false; }
+
+  // محتاجين صلاحية وفيه حاجة مستنية → نجددها لوحدنا (مرة واحدة، ولو الصفحة تقدر ترجع)
+  if (failed && failed.code === 'auth' && drivePending().length && !driveAutoBlocked() && driveCanRedirect()){
+    driveSilentRedirect();
+    return;
+  }
   if (typeof window.__audioRepaint === 'function') window.__audioRepaint();
 
   if (!drivePending().length){
@@ -2369,7 +2393,10 @@ function driveBoot(){
     if (driveReady()) setTimeout(() => toast('الصلاحية اتجددت — دوس تشغيل'), 900);
   }
   window.addEventListener('online', () => {
-    if (driveWanted) { driveNoteSet('busy', ''); driveRunQueue(false); }
+    if (!driveWanted) return;
+    driveNoteSet('busy', '');
+    if (!driveReady() && drivePending().length && !driveAutoBlocked() && driveCanRedirect()) driveMaybeRenew();
+    else driveRunQueue(false);
   });
   window.addEventListener('offline', () => { if (driveWanted) driveNoteSet('offline', 'من غير نت'); });
   document.addEventListener('visibilitychange', () => {

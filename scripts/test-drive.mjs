@@ -209,16 +209,22 @@ check('واتشال من الجهاز', st[1].data === false, st[1]);
 check('ملفين بس على درايف (مفيش تكرار)', await filesOnly() === 2, await filesOnly());
 
 console.log('\n6) صلاحية منتهية: يفضل محلي ويطلب دخول');
-await ev("window.__driveMock.mode='authfail'; driveTok=null;");
+await ev("window.__driveMock.mode='authfail'; driveTok=null; driveGo = (u) => { window.__nav = u; }; window.__nav='';");
 await ev("document.querySelector('#recBtn').click()");
 await sleep(2000);
 await ev("document.querySelector('#recBtn').click()");
 await poll("(JSON.parse(localStorage.getItem('mzakra.v1')).lessons[0].audio||[]).length === 3 && 'x'", 15000);
-await sleep(3000);
+await sleep(2500);
+const renewNav = await ev("(()=>{const u=new URL(window.__nav||'about:blank'); const o={}; u.searchParams.forEach((v,k)=>o[k]=v); return JSON.stringify(o);})()").then(JSON.parse);
+check('الصلاحية خلصت → جرّب تجديد صامت لوحده (prompt=none)', renewNav.prompt === 'none', renewNav.prompt);
 st = await audioState();
 check('التسجيل التالت فضل على الجهاز', st[2].data === true, st[2]);
-const badge3 = await ev("(document.querySelectorAll('.rec .rec-badge')[2]||{}).textContent || ''");
-check('الشيب بيقول محتاج دخول جوجل', String(badge3).indexOf('جوجل') >= 0, badge3);
+await ev("window.__nav=''; location.hash='#error=interaction_required'; driveHandleReturn();");
+await sleep(600);
+const note3 = await ev("JSON.stringify(driveNote)").then(JSON.parse);
+check('لما التجديد الصامت يفشل: الحالة «محتاج دخول جوجل»', note3.kind === 'auth', note3);
+check('واتقفل التجديد التلقائي في الجلسة', await ev("driveAutoBlocked()") === true);
+check('مبعتش المستخدم لجوجل تاني في نفس الجلسة', (await ev("window.__nav||''")) === '');
 check('مفيش ملف اترفع بصلاحية منتهية', await filesOnly() === 2, await filesOnly());
 await shot('5-needs-signin');
 
@@ -251,7 +257,7 @@ await shot('6-all-on-drive');
 
 console.log('\n9) تجديد صامت للصلاحية');
 await ev("(()=>{const l=state.lessons[0]; l.audio.push({id:'tmp1', key:'tmpkey1', name:'تجربة تجديد', data:'data:audio/webm;base64,AAAAAAAA', dur:1, at:Date.now()}); persist(true); return 1;})()");
-await ev("driveGo = (u) => { window.__nav = u; }; window.__nav=''; driveTok=null;");
+await ev("try{sessionStorage.removeItem('mzakra.drive.noauto');}catch(e){} driveGo = (u) => { window.__nav = u; }; window.__nav=''; driveTok=null;");
 await ev("driveMaybeRenew()");
 const renewQ = await ev("(()=>{const u=new URL(window.__nav||'about:blank'); const o={}; u.searchParams.forEach((v,k)=>o[k]=v); return JSON.stringify(o);})()").then(JSON.parse);
 check('التجديد الصامت بيستخدم prompt=none', renewQ.prompt === 'none', renewQ.prompt);
