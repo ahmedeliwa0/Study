@@ -19,6 +19,17 @@ function blockHead(iconSvg, title, countId, extra){
   return head;
 }
 
+function sumWords(l){
+  return l.summary && l.summary.trim() ? (l.summary.trim().split(/\s+/).length + ' كلمة') : '';
+}
+function paintSumCount(l){
+  const t = sumWords(l);
+  const a = $('#sumCount');
+  const b = $('#sumFullCount');
+  if (a) a.textContent = t;
+  if (b) b.textContent = t;
+}
+
 function renderLesson(app, l){
   if (route.partFilter && !l.parts.some(p => p.id === route.partFilter)) route.partFilter = null;
   const filter = route.partFilter || null;
@@ -91,14 +102,19 @@ function renderLesson(app, l){
 
   /* ---- الملخص + الصوت ---- */
   const sumBlock = el('section', { class: 'block', id: 'sumBlock' });
-  sumBlock.appendChild(blockHead(ICON.note, 'الملخص', 'sumCount'));
+  const sumHead = blockHead(ICON.note, 'الملخص', 'sumCount');
+  const sumExpand = el('button', { class: 'mini', id: 'sumExpand', 'aria-label': 'الملخص ملء الشاشة', title: 'ملء الشاشة' }, ICON.expand);
+  sumExpand.addEventListener('click', () => openSumFull(l));
+  sumHead.insertBefore(sumExpand, $('#sumCount', sumHead));
+  sumBlock.appendChild(sumHead);
   const sumWrap = el('div', { class: 'summary bg-' + state.prefs.bg, id: 'sumPaper' });
   const sum = el('textarea', { id: 'summaryInput', placeholder: 'الملخص' });
   sum.value = l.summary;
   sum.addEventListener('input', () => {
     l.summary = sum.value; touch(l); persist();
     autosize(sum);
-    $('#sumCount').textContent = l.summary.trim() ? (l.summary.trim().split(/\s+/).length + ' كلمة') : '';
+    paintSumCount(l);
+    if (typeof scheduleInk === 'function') scheduleInk();
   });
   sumWrap.appendChild(sum);
   sumBlock.appendChild(sumWrap);
@@ -123,10 +139,7 @@ function renderLesson(app, l){
   bgBtn.addEventListener('click', () => openBackgroundSheet(l));
   const sumBtn = el('button', { class: 'btn', id: 'sumBtn' });
   sumBtn.innerHTML = ICON.note + '<span>الملخص</span>';
-  sumBtn.addEventListener('click', () => {
-    sumBlock.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(() => sum.focus(), 320);
-  });
+  sumBtn.addEventListener('click', () => openSumFull(l));
   dock.appendChild(drawBtn); dock.appendChild(bgBtn); dock.appendChild(sumBtn);
   app.appendChild(dock);
 
@@ -254,25 +267,8 @@ function renderLesson(app, l){
     fileBtn.innerHTML = ICON.up + '<span>ملف صوتي</span>';
     fileBtn.addEventListener('click', () => addAudioFile(l, paintAudio));
     head2.appendChild(recBtn); head2.appendChild(fileBtn);
-
-    if (driveConfigured()){
-      const pending = driveLocalCount();
-      const dbtn = el('button', { class: 'btn ghost', id: 'audioDriveBtn' });
-      if (!driveLinked()) dbtn.innerHTML = ICON.cloud + '<span>اربط درايف</span>';
-      else if (pending) dbtn.innerHTML = ICON.cloud + '<span>ارفع (' + pending + ')</span>';
-      else dbtn.innerHTML = ICON.cloud + '<span>درايف</span>';
-      dbtn.addEventListener('click', () => {
-        if (!driveLinked()) driveConnect();
-        else if (driveLocalCount()) driveRunQueue(true);
-        else toast('كل التسجيلات اللي هنا على درايف');
-      });
-      head2.appendChild(dbtn);
-    }
     audioBox.appendChild(head2);
-
-    if (driveLinked() && driveNote.text && driveNote.kind !== 'ok'){
-      audioBox.appendChild(el('div', { class: 'audio-note ' + driveNote.kind, text: driveNote.text }));
-    }
+    // إدارة درايف مكانها الإعدادات (شاشة «جوجل درايف»)؛ هنا بنورّي حالة كل تسجيل بس
 
     if (l.audio.length){
       const list = el('div', { class: 'recs' });

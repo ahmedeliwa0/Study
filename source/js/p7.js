@@ -31,6 +31,7 @@
     try {
       if (window.__sheetClose){ window.__sheetClose(); return true; }
       if (typeof drawState !== 'undefined' && drawState.on && window.__closeDraw){ window.__closeDraw(); return true; }
+      if ($('#sumFull') && typeof window.__closeSumFull === 'function'){ window.__closeSumFull(); return true; }
       if (route.name === 'lesson'){ go('list'); return true; }
       askExit();
       return true;

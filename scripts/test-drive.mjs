@@ -136,7 +136,14 @@ await shot('1-recorded-local');
 
 console.log('\n2) ربط درايف (تنقّل كامل) → رفع + تأكيد + مسح المحلي');
 await ev("driveGo = (u) => { window.__nav = u; };");
-await ev("document.querySelector('#audioDriveBtn').click()");
+// درايف مكانه الإعدادات: القايمة → الإعدادات → جوجل درايف → اربط
+await ev("(()=>{ if (window.__sheetClose) window.__sheetClose(); go('list'); return 1; })()");
+await poll("!!document.querySelector('#gearBtn')");
+await ev("document.querySelector('#gearBtn').click()");
+await poll("!!document.querySelector('#driveRow')");
+await ev("document.querySelector('#driveRow').click()");
+await poll("!!document.querySelector('.sheet .list-row')");
+await ev("(()=>{const b=Array.from(document.querySelectorAll('.sheet .list-row')).find(x=>x.textContent.indexOf('اربط جوجل درايف')>=0); if(!b) throw new Error('no drive link row'); b.click(); return 1;})()");
 const navUrl = String(await ev("window.__nav || ''"));
 const navQ = await ev("(()=>{const u=new URL(window.__nav); const o={}; u.searchParams.forEach((v,k)=>o[k]=v); return JSON.stringify(o);})()").then(JSON.parse);
 check('الربط بيفتح شاشة جوجل في نفس الصفحة (مش popup)', navUrl.indexOf('https://accounts.google.com/o/oauth2/v2/auth?') === 0, navUrl.slice(0, 60));

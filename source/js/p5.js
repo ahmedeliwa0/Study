@@ -33,12 +33,14 @@ function boot(){
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape'){
-      if (drawState.on && window.__closeDraw) window.__closeDraw();
+      if (drawState.on && window.__closeDraw){ window.__closeDraw(); return; }
+      if (typeof window.__closeSumFull === 'function' && $('#sumFull')) window.__closeSumFull();
     }
   });
 
   window.addEventListener('popstate', () => {
     if (drawState.on && window.__closeDraw){ window.__closeDraw(); return; }
+    if ($('#sumFull') && typeof window.__closeSumFull === 'function'){ window.__closeSumFull(); return; }
     if (route.name === 'lesson'){
       route = { name: 'list', id: null };
       render();
