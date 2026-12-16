@@ -2017,6 +2017,8 @@ async function driveEnsureToken(interactive){
   if (driveReady()) return driveTok.token;
   if (!driveConfigured()) throw { code: 'noconf' };
   if (navigator.onLine === false) throw { code: 'offline' };
+  // جوه الغلاف: جوجل native (جوجل بترفض OAuth جوه WebView)
+  if (driveNativeAvailable()) return await driveNativeRequest(interactive ? 'consent' : 'none');
   if (interactive && driveCanRedirect()){
     // تنقّل كامل — الصفحة هتخرج وترجع بالتوكن
     driveStartRedirect('consent');
@@ -2036,6 +2038,13 @@ function driveSilentRedirect(){
 
 function driveMaybeRenew(){
   if (!driveConfigured() || !driveWanted || driveReady()) return;
+  if (navigator.onLine === false) return;
+  if (!drivePending().length) return;
+  if (driveAutoBlocked()) return;
+  if (driveNativeAvailable()){
+    driveNativeRequest('none').then(() => driveRunQueue(false)).catch(() => driveNoAuto());
+    return;
+  }
   if (!driveCanRedirect()) return;
   if (navigator.onLine === false) return;
   if (!drivePending().length) return;
@@ -2043,6 +2052,66 @@ function driveMaybeRenew(){
   const pend = driveStateRead();
   if (pend && pend.auto && Date.now() - pend.auto < 60000) return;
   driveSilentRedirect();
+}
+
+/* ---------- جسر الغلاف (Google Sign-In native) ----------
+   العقد مع الغلاف (Capacitor/Android):
+   • الصفحة بتنادي: window.__driveNativeRequest(mode, cb)
+       mode: 'consent' (المستخدم دوس) أو 'none' (تجديد صامت من غير واجهة)
+       والغلاف يرجّع { access_token, expires_in } — يا إما بـPromise، يا إما بـcb(result)
+       (أي شكل تاني، أو null، معناه فشل).
+   • الغلاف يقدر كمان يمرّر توكن جاهز:
+       window.__driveNativeToken = { access_token, expires_in }
+       أو ينادي: window.dispatchEvent(new CustomEvent('mzakra:drive-token',
+                                                   { detail: { access_token, expires_in } }))
+   • لو مفيش أي حاجة من دي، الصفحة بتمشي على مسار الويب العادي (تنقّل لجوجل ورجوع بالهاش). */
+
+function driveNativeAvailable(){
+  try {
+    if (typeof window.__driveNativeRequest === 'function') return true;
+    const t = window.__driveNativeToken;
+    if (typeof t === 'function') return true;
+    if (t && (t.access_token || t.accessToken)) return true;
+  } catch (e) {}
+  return false;
+}
+
+function driveNativeAdopt(t){
+  if (!t) return false;
+  const tok = (typeof t === 'string') ? { access_token: t } : t;
+  const at = tok.access_token || tok.accessToken || '';
+  if (!at) return false;
+  const exp = +(tok.expires_in || tok.expiresIn || 3600) || 3600;
+  driveTok = { token: at, exp: Date.now() + exp * 1000 };
+  driveTokSave();
+  driveWanted = true;
+  driveStoreWrite({ wanted: true, at: Date.now() });
+  driveNoteSet('ok', '');
+  return true;
+}
+
+function driveNativeRequest(mode){
+  return new Promise((resolve, reject) => {
+    const fn = window.__driveNativeRequest;
+    if (typeof fn !== 'function') return reject({ code: 'auth', msg: 'no-native' });
+    let done = false;
+    const finish = (t) => {
+      if (done) return;
+      done = true;
+      if (driveNativeAdopt(t)) resolve(driveTok.token);
+      else reject({ code: 'auth', msg: 'native-empty' });
+    };
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      reject({ code: 'auth', msg: 'native-timeout' });
+    }, 45000);
+    const wrap = (t) => { clearTimeout(timer); finish(t); };
+    try {
+      const r = fn(mode, wrap);
+      if (r && typeof r.then === 'function') r.then(wrap, () => wrap(null));
+    } catch (e) { clearTimeout(timer); if (!done){ done = true; reject({ code: 'auth', msg: 'native-throw' }); } }
+  });
 }
 
 /* ---------- نداءات Drive ---------- */
@@ -2269,8 +2338,12 @@ async function driveRunQueue(manual){
   finally { driveRunning = false; }
 
   // محتاجين صلاحية وفيه حاجة مستنية → نجددها لوحدنا (مرة واحدة، ولو الصفحة تقدر ترجع)
-  if (failed && failed.code === 'auth' && drivePending().length && !driveAutoBlocked() && driveCanRedirect()){
-    driveSilentRedirect();
+  if (failed && failed.code === 'auth' && drivePending().length && !driveAutoBlocked()){
+    if (driveNativeAvailable()){
+      driveNativeRequest('none').then(() => driveRunQueue(false)).catch(() => driveNoAuto());
+    } else if (driveCanRedirect()){
+      driveSilentRedirect();
+    }
     return;
   }
   if (typeof window.__audioRepaint === 'function') window.__audioRepaint();
@@ -2290,13 +2363,25 @@ async function driveRunQueue(manual){
 }
 
 /* ---------- ربط الحساب ---------- */
-function driveConnect(){
+async function driveConnect(){
   if (!driveConfigured()){
     toast('درايف لسه مش متظبط — محتاج Client ID من جوجل');
-    return;
+    return false;
   }
-  if (navigator.onLine === false){ toast('محتاج نت عشان تربط درايف'); return; }
+  if (navigator.onLine === false){ toast('محتاج نت عشان تربط درايف'); return false; }
+  if (driveNativeAvailable()){
+    try {
+      await driveNativeRequest('consent');
+      toast('اتربط بجوجل درايف');
+      driveRunQueue(true);
+      return true;
+    } catch (e) {
+      toast('الربط ماحصلش');
+      return false;
+    }
+  }
   driveStartRedirect('consent');
+  return true;
 }
 function driveDisconnect(){
   driveWanted = false;
@@ -2389,6 +2474,13 @@ function driveBoot(){
   const st = driveStoreRead();
   driveWanted = !!st.wanted;
   driveTokLoad();
+  try {
+    const t = window.__driveNativeToken;
+    if (t && typeof t !== 'function') driveNativeAdopt(t);
+  } catch (e) {}
+  window.addEventListener('mzakra:drive-token', (e) => {
+    if (driveNativeAdopt(e && e.detail)) driveRunQueue(true);
+  });
   driveHandleReturn();
   if (driveIntentFresh()){
     driveIntentClear();

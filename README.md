@@ -106,6 +106,29 @@ Google Drive API لازم تكون متفعّلة في نفس المشروع، �
   جوجل رجّعت `interaction_required` التطبيق بيطلب من المستخدم يدوس بنفسه.
 - التوكن بيتحفظ في `sessionStorage` (مش على القرص) عشان إعادة تحميل الصفحة في نفس الجلسة متطلبش صلاحية تاني.
 
+### العقد مع الغلاف (Google Sign-In native)
+جوجل بترفض OAuth جوه WebView (403 disallowed_useragent)، فالتطبيق المثبّت بياخد التوكن من الغلاف.
+الصفحة بتدعم التلاتة دول، وأي واحد فيهم يكفي (ولو مفيش ولا واحد بتمشي على مسار الويب العادي):
+
+1. **الأساسي** — دالة طلب توكن:
+```js
+window.__driveNativeRequest(mode, cb)
+// mode: 'consent' (المستخدم دوس على «اربط درايف») أو 'none' (تجديد صامت من غير واجهة)
+// الغلاف يرجّع { access_token, expires_in } — إما بـ cb(result) أو بـ Promise<result>
+// فشل = null أو رفض الـPromise (الصفحة بتتعامل معاه كـ«محتاج صلاحية»)
+```
+2. **توكن جاهز قبل تحميل الصفحة**:
+```js
+window.__driveNativeToken = { access_token, expires_in }
+```
+3. **حدث** (لو التوكن بيوصل متأخر):
+```js
+window.dispatchEvent(new CustomEvent('mzakra:drive-token', { detail: { access_token, expires_in } }))
+```
+
+ملاحظات للغلاف: التوكن بيتخزن في `localStorage` بمدة صلاحيته، فمش محتاج تبعته كل مرة — الصفحة بتطلب
+تجديد صامت (`'none'`) لو احتاجت. والـscope المطلوب `https://www.googleapis.com/auth/drive.file` بس.
+
 ### حدود معروفة
 - اللي على درايف **مبيتفتحش أوفلاين** (بيحتاج نت + صلاحية وقت التشغيل).
 - الـaccess token بيعيش ساعة؛ بعدها التطبيق بيجدده بصمت مرة، ولو جوجل طلبت موافقة بيطلب من المستخدم يدوس.

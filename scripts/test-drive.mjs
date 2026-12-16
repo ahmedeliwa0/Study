@@ -277,6 +277,23 @@ await ev("document.querySelector('#driveRow').click()");
 await sleep(500);
 await shot('8-drive-sheet');
 
+console.log('\n11) جسر الغلاف (Google Sign-In native)');
+await ev("driveTok=null; driveTokSave(); window.__nav='';");
+await ev("window.__driveNativeRequest = (mode, cb) => { window.__nativeMode = mode; setTimeout(()=>cb({access_token:'native-token', expires_in:3600}), 10); };");
+const tokN = await ev("driveEnsureToken(false).then(t=>'OK:'+t).catch(e=>'ERR:'+(e&&e.code))");
+check('التوكن جاي من الغلاف من غير أي تنقّل', tokN === 'OK:native-token', tokN);
+check('الغلاف اتنادى بوضع صامت (none)', (await ev("window.__nativeMode")) === 'none', await ev("window.__nativeMode"));
+check('مفيش تنقّل للويب لما الغلاف متاح', (await ev("window.__nav||''")) === '');
+check('التوكن اتخزن بنفس طريقة مسار الويب', (await ev("JSON.parse(localStorage.getItem('mzakra.drive.tok')||'{}').token")) === 'native-token');
+await ev("driveTok=null; window.dispatchEvent(new CustomEvent('mzakra:drive-token', {detail:{access_token:'native-2', expires_in:3600}}));");
+check('حدث mzakra:drive-token بياخد التوكن', (await ev("driveTok && driveTok.token")) === 'native-2');
+await ev("driveTok=null; driveTokSave();");
+await ev("driveConnect()");
+await sleep(400);
+check('زرار الربط بينادي الغلاف بوضع consent', (await ev("window.__nativeMode")) === 'consent', await ev("window.__nativeMode"));
+check('الغلاف اتربط من غير تنقّل', (await ev("window.__nav||''")) === '');
+await ev("driveTok={token:'fake-token', exp: Date.now()+3600000}; driveTokSave();");
+
 console.log('\n==== النتيجة: ' + pass + ' ناجح، ' + fails.length + ' فاشل ====');
 if (fails.length) { fails.forEach(f => console.log('  - ' + f)); }
 try { await send('Browser.close'); } catch (e) {}
