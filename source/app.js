@@ -1856,7 +1856,12 @@ const DRIVE_FOLDER_NAME = 'مذاكرة';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UP = 'https://www.googleapis.com/upload/drive/v3/files';
 const DRIVE_STORE = 'mzakra.drive.v1';
-const GIS_SRC = 'https://accounts.google.com/gsi/client';
+const DRIVE_STATE = 'mzakra.drive.state';
+const DRIVE_NOAUTO = 'mzakra.drive.noauto';
+const DRIVE_TOK = 'mzakra.drive.tok';
+const DRIVE_INTENT = 'mzakra.drive.intent';
+// العنوان الرسمي للمعاينة — هو اللي لازم يكون متسجل كـAuthorized redirect URI
+const DRIVE_CANONICAL = 'https://ahmedeliwa0.github.io/Study-preview/';
 
 let driveTok = null;          // { token, exp }
 let driveWanted = false;      // المستخدم ربط درايف قبل كده
@@ -1864,8 +1869,6 @@ let driveFolder = '';         // id فولدر «مذاكرة»
 let driveRunning = false;
 let driveTimer = null;
 let driveNote = { kind: 'off', text: '' };
-let gisPromise = null;
-let driveClient = null;
 const driveBlobs = {};        // fileId → objectURL
 const driveBlobOrder = [];
 
@@ -1882,60 +1885,144 @@ function driveNoteSet(kind, text){
   if (typeof window.__audioRepaint === 'function') window.__audioRepaint();
 }
 
-/* ---------- تحميل سكربت جوجل عند الحاجة بس ---------- */
-function driveLoadGis(){
-  if (gisPromise) return gisPromise;
-  gisPromise = new Promise((resolve, reject) => {
-    if (window.google && google.accounts && google.accounts.oauth2) return resolve();
-    if (navigator.onLine === false) return reject({ code: 'offline' });
-    const s = document.createElement('script');
-    s.src = GIS_SRC;
-    s.async = true;
-    s.onload = () => {
-      if (window.google && google.accounts && google.accounts.oauth2) resolve();
-      else reject({ code: 'auth', msg: 'gis' });
-    };
-    s.onerror = () => { gisPromise = null; reject(navigator.onLine === false ? { code: 'offline' } : { code: 'auth', msg: 'gis' }); };
-    document.head.appendChild(s);
-  });
-  return gisPromise;
+/* ---------- الحصول على الصلاحية: تنقّل كامل للصفحة (مش popup) ----------
+   ليه؟ لأن GIS popup بيعتمد على نافذة منبثقة + رجوع بالـpostMessage من
+   `window.opener`، وده اللي بيقع في WebView ومتصفحات الموبايل (بيفضل صفحة بيضا
+   على accounts.google.com). التنقّل الكامل بيرجّع التوكن في هاش العنوان بتاعنا
+   نفسه، فمفيش نوافذ ولا opener ولا أي حاجة ممكن تتقطع.
+   ملاحظة إعداد: العنوان اللي بنرجع عليه لازم يكون متسجل في
+   Authorized redirect URIs في نفس الـOAuth client. */
+
+function driveRedirectUri(){
+  try {
+    const canon = new URL(DRIVE_CANONICAL);
+    if (location.origin === canon.origin) return DRIVE_CANONICAL;
+  } catch (e) {}
+  return location.origin + location.pathname;
 }
 
-function driveTokenRequest(interactive){
-  // لازم عميل جديد لكل طلب: الـcallback بيتربط بالعميل وقت إنشائه، فلو استخدمنا نفس
-  // العميل تاني، النتيجة بتروح للوعد القديم والتاني ما بيخلصش أبدًا (الرفع يعلّق).
-  return new Promise((resolve, reject) => {
-    let client = null;
-    try {
-      client = google.accounts.oauth2.initTokenClient({
-        client_id: DRIVE_CLIENT_ID,
-        scope: DRIVE_SCOPE,
-        callback: (resp) => {
-          if (resp && resp.access_token){
-            driveTok = { token: resp.access_token, exp: Date.now() + (+resp.expires_in || 3600) * 1000 };
-            resolve(driveTok.token);
-          } else {
-            reject({ code: 'auth', msg: (resp && resp.error) || 'auth' });
-          }
-        },
-        error_callback: (err) => reject({ code: 'auth', msg: (err && (err.type || err.message)) || 'auth' })
-      });
-    } catch (e) { return reject({ code: 'auth', msg: 'init' }); }
-    try { client.requestAccessToken({ prompt: interactive ? 'consent' : '' }); }
-    catch (e) { reject({ code: 'auth', msg: 'request' }); }
+function driveAuthUrl(prompt){
+  const state = uid() + uid();
+  const q = [
+    ['client_id', DRIVE_CLIENT_ID],
+    ['redirect_uri', driveRedirectUri()],
+    ['response_type', 'token'],
+    ['scope', DRIVE_SCOPE],
+    ['include_granted_scopes', 'true'],
+    ['state', state]
+  ];
+  if (prompt) q.push(['prompt', prompt]);
+  const qs = q.map(kv => encodeURIComponent(kv[0]) + '=' + encodeURIComponent(kv[1])).join('&');
+  return { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + qs, state: state };
+}
+
+function driveGo(url){ location.assign(url); }   // seam للاختبار
+
+function driveStateRead(){ try { return JSON.parse(sessionStorage.getItem(DRIVE_STATE) || 'null'); } catch (e) { return null; } }
+function driveStateWrite(o){ try { sessionStorage.setItem(DRIVE_STATE, JSON.stringify(o)); } catch (e) {} }
+function driveStateClear(){ try { sessionStorage.removeItem(DRIVE_STATE); } catch (e) {} }
+function driveTokSave(){
+  try {
+    if (driveTok && driveTok.token) sessionStorage.setItem(DRIVE_TOK, JSON.stringify(driveTok));
+    else sessionStorage.removeItem(DRIVE_TOK);
+  } catch (e) {}
+}
+function driveTokLoad(){
+  try {
+    const t = JSON.parse(sessionStorage.getItem(DRIVE_TOK) || 'null');
+    if (t && t.token && t.exp - 30000 > Date.now()){ driveTok = t; return true; }
+  } catch (e) {}
+  return false;
+}
+function driveIntentSet(){
+  try { sessionStorage.setItem(DRIVE_INTENT, JSON.stringify({ at: Date.now() })); } catch (e) {}
+}
+function driveIntentClear(){ try { sessionStorage.removeItem(DRIVE_INTENT); } catch (e) {} }
+function driveIntentFresh(){
+  try {
+    const it = JSON.parse(sessionStorage.getItem(DRIVE_INTENT) || 'null');
+    return !!(it && Date.now() - (it.at || 0) < 180000);
+  } catch (e) { return false; }
+}
+
+function driveNoAuto(){ try { sessionStorage.setItem(DRIVE_NOAUTO, '1'); } catch (e) {} }
+function driveAutoBlocked(){ try { return sessionStorage.getItem(DRIVE_NOAUTO) === '1'; } catch (e) { return false; } }
+
+function driveStartRedirect(prompt){
+  const a = driveAuthUrl(prompt);
+  driveStateWrite({ state: a.state, at: Date.now(), prompt: prompt || '' });
+  driveNoteSet('busy', 'بيفتح جوجل…');
+  driveGo(a.url);
+}
+
+/* بيرجع من جوجل: التوكن في الهاش. بيرجّع true لو لقى حاجة يتعامل معاها. */
+function driveHandleReturn(){
+  const raw = (location.hash && location.hash.length > 1) ? location.hash.slice(1) : '';
+  if (!raw) return false;
+  const q = {};
+  raw.split('&').forEach(kv => {
+    const i = kv.indexOf('=');
+    if (i > 0) { try { q[kv.slice(0, i)] = decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); } catch (e) {} }
   });
+  if (!q.access_token && !q.error) return false;
+
+  // نشيل الهاش من العنوان فورًا: التوكن ميفضلش في تاريخ المتصفح
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+
+  const pend = driveStateRead();
+  if (q.state && pend && pend.state && q.state !== pend.state){
+    driveNoteSet('warn', 'رد جوجل مش متطابق — جرّب تاني');
+    return true;
+  }
+  driveStateClear();
+
+  if (q.error){
+    if (q.error === 'interaction_required'){ driveNoAuto(); driveNoteSet('auth', 'محتاج تسجيل دخول جوجل'); }
+    else if (q.error === 'access_denied'){ driveWanted = false; driveStoreWrite({ wanted: false }); driveNoteSet('off', 'اتلغت الموافقة'); }
+    else { driveNoteSet('warn', 'جوجل رجّع خطأ: ' + q.error); }
+    if (typeof window.__audioRepaint === 'function') window.__audioRepaint();
+    return true;
+  }
+
+  driveTok = { token: q.access_token, exp: Date.now() + (+q.expires_in || 3600) * 1000 };
+  driveTokSave();
+  driveWanted = true;
+  driveStoreWrite({ wanted: true, at: Date.now() });
+  driveNoteSet('ok', '');
+  toast('اتربط بجوجل درايف');
+  driveRunQueue(true);
+  return true;
 }
 
 async function driveEnsureToken(interactive){
   if (driveReady()) return driveTok.token;
   if (!driveConfigured()) throw { code: 'noconf' };
-  await driveLoadGis();
-  try {
-    return await driveTokenRequest(false);
-  } catch (e) {
-    if (!interactive) throw e;
-    return await driveTokenRequest(true);
+  if (navigator.onLine === false) throw { code: 'offline' };
+  if (interactive){
+    // تنقّل كامل — الصفحة هتخرج وترجع بالتوكن
+    driveStartRedirect('consent');
+    throw { code: 'redirect' };
   }
+  throw { code: 'auth' };
+}
+
+/* تجديد صامت: مرة واحدة في الجلسة، وبس لو فيه تسجيلات مستنية الرفع.
+   prompt=none معناها جوجل ترجّع توكن على طول لو الموافقة لسه موجودة،
+   أو ترجّع interaction_required من غير أي شاشة. */
+function driveSilentRedirect(){
+  const a = driveAuthUrl('none');
+  driveStateWrite({ state: a.state, at: Date.now(), prompt: 'none', auto: Date.now() });
+  driveGo(a.url);
+}
+
+function driveMaybeRenew(){
+  if (!driveConfigured() || !driveWanted || driveReady()) return;
+  if (navigator.onLine === false) return;
+  if (!drivePending().length) return;
+  if (driveAutoBlocked()) return;
+  const pend = driveStateRead();
+  if (pend && pend.auto && Date.now() - pend.auto < 60000) return;
+  driveSilentRedirect();
 }
 
 /* ---------- نداءات Drive ---------- */
@@ -2177,31 +2264,18 @@ async function driveRunQueue(manual){
 }
 
 /* ---------- ربط الحساب ---------- */
-async function driveConnect(){
+function driveConnect(){
   if (!driveConfigured()){
     toast('درايف لسه مش متظبط — محتاج Client ID من جوجل');
-    return false;
+    return;
   }
-  try {
-    await driveLoadGis();
-    await driveTokenRequest(true);
-    driveWanted = true;
-    driveStoreWrite({ wanted: true });
-    driveNoteSet('ok', '');
-    if (typeof window.__audioRepaint === 'function') window.__audioRepaint();
-    toast('اتربط بجوجل درايف');
-    driveRunQueue(true);
-    return true;
-  } catch (e) {
-    if (e && e.code === 'offline') toast('محتاج نت عشان تربط درايف');
-    else toast('الربط ماحصلش');
-    return false;
-  }
+  if (navigator.onLine === false){ toast('محتاج نت عشان تربط درايف'); return; }
+  driveStartRedirect('consent');
 }
 function driveDisconnect(){
   driveWanted = false;
   driveTok = null;
-  driveClient = null;
+  driveTokSave();
   driveFolder = '';
   driveStoreWrite({ wanted: false });
   driveNoteSet('off', '');
@@ -2235,7 +2309,12 @@ async function drivePlay(a, audioEl, btn){
     ok = true;
   } catch (e) {
     if (e && e.code === 'offline') toast('من غير نت — التسجيل ده على درايف');
-    else if (e && (e.code === 'auth' || e.code === 'noconf')) toast('محتاج تسجيل دخول جوجل عشان تسمعه');
+    else if (e && e.code === 'auth' && !driveAutoBlocked()){
+      driveIntentSet();
+      toast('بنجدد صلاحية جوجل…');
+      driveSilentRedirect();
+    }
+    else if (e && (e.code === 'auth' || e.code === 'redirect' || e.code === 'noconf')) toast('محتاج تسجيل دخول جوجل عشان تسمعه');
     else toast('مش قادر أجيب التسجيل من درايف');
   } finally {
     if (btn){ btn.disabled = false; btn.innerHTML = old || ICON.play; }
@@ -2283,6 +2362,12 @@ function openDriveSheet(){
 function driveBoot(){
   const st = driveStoreRead();
   driveWanted = !!st.wanted;
+  driveTokLoad();
+  driveHandleReturn();
+  if (driveIntentFresh()){
+    driveIntentClear();
+    if (driveReady()) setTimeout(() => toast('الصلاحية اتجددت — دوس تشغيل'), 900);
+  }
   window.addEventListener('online', () => {
     if (driveWanted) { driveNoteSet('busy', ''); driveRunQueue(false); }
   });
@@ -2290,5 +2375,6 @@ function driveBoot(){
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && driveWanted && drivePending().length) driveRunQueue(false);
   });
-  if (driveWanted && drivePending().length) driveLater(2500);
+  if (driveWanted && drivePending().length && !driveReady()) setTimeout(() => driveMaybeRenew(), 1500);
+  else if (driveWanted && drivePending().length) driveLater(2500);
 }

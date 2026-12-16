@@ -134,8 +134,22 @@ check('لسه مفيش مرجع درايف', !st[0].drive, st[0]);
 check('مفيش ملف اترفع قبل الربط', await ev('window.__driveMock.files.length') === 0);
 await shot('1-recorded-local');
 
-console.log('\n2) ربط درايف → رفع + تأكيد + مسح المحلي');
+console.log('\n2) ربط درايف (تنقّل كامل) → رفع + تأكيد + مسح المحلي');
+await ev("driveGo = (u) => { window.__nav = u; };");
 await ev("document.querySelector('#audioDriveBtn').click()");
+const navUrl = String(await ev("window.__nav || ''"));
+const navQ = await ev("(()=>{const u=new URL(window.__nav); const o={}; u.searchParams.forEach((v,k)=>o[k]=v); return JSON.stringify(o);})()").then(JSON.parse);
+check('الربط بيفتح شاشة جوجل في نفس الصفحة (مش popup)', navUrl.indexOf('https://accounts.google.com/o/oauth2/v2/auth?') === 0, navUrl.slice(0, 60));
+check('بيطلب صلاحية drive.file بس', navQ.scope === 'https://www.googleapis.com/auth/drive.file', navQ.scope);
+check('response_type=token (رجوع بالتوكن في الهاش)', navQ.response_type === 'token', navQ.response_type);
+check('redirect_uri = عنوان التطبيق نفسه', !!navQ.redirect_uri && navQ.redirect_uri.indexOf('http://127.0.0.1') === 0, navQ.redirect_uri);
+check('فيه state عشوائي (حماية من الردود الغريبة)', !!navQ.state && navQ.state.length > 8, navQ.state);
+const pendState = await ev("(JSON.parse(sessionStorage.getItem('mzakra.drive.state')||'{}').state)||''");
+check('الـstate محفوظ للمقارنة عند الرجوع', pendState === navQ.state, pendState);
+await ev("location.hash = '#access_token=fake-token&expires_in=3600&token_type=Bearer&state=" + pendState + "'; driveHandleReturn();");
+check('التوكن اتقرا من الهاش', await ev("!!(driveTok && driveTok.token)") === true);
+check('الهاش اتشال من العنوان', (await ev("location.hash")) === '');
+check('الحساب بقى مربوط', await ev("driveWanted") === true);
 await poll("((JSON.parse(localStorage.getItem('mzakra.v1')).lessons[0].audio[0]||{}).drive||{}).id || null", 25000);
 st = await audioState();
 const filesOnly = () => ev("window.__driveMock.files.filter(f=>f.mimeType!=='application/vnd.google-apps.folder').length");
@@ -209,7 +223,7 @@ check('مفيش ملف اترفع بصلاحية منتهية', await filesOnly(
 await shot('5-needs-signin');
 
 console.log('\n7) فشل حفظ المرجع: يرجع الصوت محلي ومايتعملش ملف تاني');
-await ev("window.__driveMock.mode='ok'; driveTok=null; window.__driveMock.failPersist=1;");
+await ev("window.__driveMock.mode='ok'; driveTok={token:'fake-token', exp: Date.now()+3600000}; window.__driveMock.failPersist=1;");
 console.log('  (تشخيص: ' + await ev("JSON.stringify({running: driveRunning, pending: drivePending().length, wanted: driveWanted, configured: driveConfigured(), online: navigator.onLine, tok: !!driveTok})") + ')');
 await ev("driveRunQueue(true)");
 await sleep(3000);
@@ -235,7 +249,19 @@ await ev("go('lesson', JSON.parse(localStorage.getItem('mzakra.v1')).lessons[0].
 await sleep(600);
 await shot('6-all-on-drive');
 
-console.log('\n9) شاشة الإعدادات');
+console.log('\n9) تجديد صامت للصلاحية');
+await ev("(()=>{const l=state.lessons[0]; l.audio.push({id:'tmp1', key:'tmpkey1', name:'تجربة تجديد', data:'data:audio/webm;base64,AAAAAAAA', dur:1, at:Date.now()}); persist(true); return 1;})()");
+await ev("driveGo = (u) => { window.__nav = u; }; window.__nav=''; driveTok=null;");
+await ev("driveMaybeRenew()");
+const renewQ = await ev("(()=>{const u=new URL(window.__nav||'about:blank'); const o={}; u.searchParams.forEach((v,k)=>o[k]=v); return JSON.stringify(o);})()").then(JSON.parse);
+check('التجديد الصامت بيستخدم prompt=none', renewQ.prompt === 'none', renewQ.prompt);
+check('التجديد بيرجع لنفس عنوان التطبيق', renewQ.redirect_uri === navQ.redirect_uri, renewQ.redirect_uri);
+await ev("driveStateClear(); driveNoAuto(); window.__nav=''; driveMaybeRenew()");
+check('بعد فشل التجديد مبيحاولش تاني في نفس الجلسة', (await ev("window.__nav || ''")) === '');
+await ev("(()=>{const l=state.lessons[0]; l.audio = l.audio.filter(a=>a.id!=='tmp1'); persist(true); return 1;})()");
+await ev("driveTok={token:'fake-token', exp: Date.now()+3600000};");
+
+console.log('\n10) شاشة الإعدادات');
 await ev("go('list')");
 await sleep(400);
 await ev("document.querySelector('#gearBtn').click()");

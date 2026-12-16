@@ -82,20 +82,33 @@
 سطر واحد في أول `js/p8.js`:
 
 ```js
-const DRIVE_CLIENT_ID = '23416364572-ttgep4qcaepsael88lgtqm7l5b9kltpc.apps.googleusercontent.com'; // ← Client ID (Web application) من Google Cloud
+const DRIVE_CLIENT_ID = '23416364572-ttgep4qcaepsael88lgtqm7l5b9kltpc.apps.googleusercontent.com';
 ```
 
-لازم يكون OAuth client من نوع **Web application** في مشروع `study-1e789`، ومضاف فيه
-**Authorized JavaScript origin**: `https://ahmedeliwa0.github.io` (و`http://localhost:8000` لو
-هتجرّب محليًا). Google Drive API لازم تكون متفعّلة في نفس المشروع. مفيش client secret —
-الصفحة بتستخدم Google Identity Services وبتاخد access token لمدة ساعة.
+في نفس الـOAuth client (نوعه **Web application** في مشروع `study-1e789`) لازم يكون متسجل:
 
-لو السطر ده فاضي (نسخة من غير إعداد)، التطبيق بيشتغل عادي جدًا والتسجيلات بتفضل على الجهاز،
-والإعدادات بتقول «لسه محتاج صلاحية من جوجل».
+- **Authorized JavaScript origins**: `https://ahmedeliwa0.github.io`
+- **Authorized redirect URIs**: `https://ahmedeliwa0.github.io/Study-preview/` ← ده اللي التنقّل بيرجع عليه
+  بالظبط (بنفس المسار والسلاش في الآخر). لو العنوان اتغيّر، `DRIVE_CANONICAL` في `p8.js` هو اللي بيتغيّر.
+
+Google Drive API لازم تكون متفعّلة في نفس المشروع، وإيميل صاحب الحساب في Test users لو الـconsent screen
+لسه على Testing. مفيش client secret — التطبيق بياخد access token لمدة ساعة.
+
+### ليه تنقّل كامل ومش popup؟
+جوجل بترجّع التوكن في Google Identity Services عن طريق نافذة منبثقة (popup) و`window.opener`
+و`postMessage`. في WebView ومتصفحات الموبايل ساعات النافذة دي بتتفتح كـtab وبعد الموافقة بتفضل
+صفحة بيضا على `accounts.google.com` والتوكن مبيرجعش. عشان كده التطبيق بيعمل تنقّل كامل للصفحة:
+جوجل بترجّع التوكن في `#access_token=...` على عنوان التطبيق نفسه، والتطبيق بيقراه ويشيله من
+العنوان على طول بـ`history.replaceState`. مفيش نوافذ ولا opener، فمفيش حاجة تتقطع.
+
+- الربط اليدوي: `prompt=consent`.
+- التجديد الصامت: `prompt=none` (مرة واحدة في الجلسة، وبس لو فيه تسجيلات مستنية الرفع)، ولو
+  جوجل رجّعت `interaction_required` التطبيق بيطلب من المستخدم يدوس بنفسه.
+- التوكن بيتحفظ في `sessionStorage` (مش على القرص) عشان إعادة تحميل الصفحة في نفس الجلسة متطلبش صلاحية تاني.
 
 ### حدود معروفة
 - اللي على درايف **مبيتفتحش أوفلاين** (بيحتاج نت + صلاحية وقت التشغيل).
-- الـaccess token بيتجدد بصمت كل جلسة؛ لو جوجل طلب موافقة تانية، التطبيق بيطلبها وقت الرفع.
+- الـaccess token بيعيش ساعة؛ بعدها التطبيق بيجدده بصمت مرة، ولو جوجل طلبت موافقة بيطلب من المستخدم يدوس.
 - مرجع الملف مش بيتزامن بين الأجهزة (الصوت نفسه مكانه درايف، بس اللستة المحلية مش بتتبعت).
 
 ### الاختبار
