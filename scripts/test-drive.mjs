@@ -147,8 +147,8 @@ await ev("(()=>{const b=Array.from(document.querySelectorAll('.sheet .list-row')
 const navUrl = String(await ev("window.__nav || ''"));
 const navQ = await ev("(()=>{const u=new URL(window.__nav); const o={}; u.searchParams.forEach((v,k)=>o[k]=v); return JSON.stringify(o);})()").then(JSON.parse);
 check('الربط بيفتح شاشة جوجل في نفس الصفحة (مش popup)', navUrl.indexOf('https://accounts.google.com/o/oauth2/v2/auth?') === 0, navUrl.slice(0, 60));
-check('بيطلب صلاحية drive.file بس', navQ.scope === 'https://www.googleapis.com/auth/drive.file', navQ.scope);
-check('response_type=token (رجوع بالتوكن في الهاش)', navQ.response_type === 'token', navQ.response_type);
+check('بيطلب drive.file مع بيانات الحساب (للهوية في Firebase)', navQ.scope === 'openid email profile https://www.googleapis.com/auth/drive.file', navQ.scope);
+check('response_type=token id_token (توكن للدرايف وid_token للحساب)', navQ.response_type === 'token id_token', navQ.response_type);
 check('redirect_uri = عنوان التطبيق نفسه', !!navQ.redirect_uri && navQ.redirect_uri.indexOf('http://127.0.0.1') === 0, navQ.redirect_uri);
 check('فيه state عشوائي (حماية من الردود الغريبة)', !!navQ.state && navQ.state.length > 8, navQ.state);
 const pendState = await ev("(JSON.parse(sessionStorage.getItem('mzakra.drive.state')||'{}').state)||''");
