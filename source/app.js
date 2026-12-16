@@ -1962,8 +1962,10 @@ function driveAutoBlocked(){ try { return sessionStorage.getItem(DRIVE_NOAUTO) =
 
 function driveStartRedirect(prompt){
   if (!driveCanRedirect()){
-    driveNoteSet('warn', 'الربط من التطبيق المثبّت محتاج تحديث الغلاف');
-    toast('الربط بجوجل بيشتغل من نسخة الويب — التطبيق المثبّت محتاج تحديث');
+    // بنكتب أصل الصفحة في الرسالة نفسها: ده بيقول على طول إذا كان الغلاف شايل نسخة محلية
+    // (https://localhost) ولا بيفتح الموقع المستضاف (https://ahmedeliwa0.github.io).
+    driveNoteSet('warn', 'الربط محتاج تحديث الغلاف · أصل الصفحة: ' + location.origin);
+    toast('الربط بجوجل بيشتغل من نسخة الويب (' + location.origin + ')');
     return;
   }
   const a = driveAuthUrl(prompt);
