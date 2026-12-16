@@ -5,7 +5,7 @@
    ============================================================ */
 
 const KEY = 'mzakra.v1';
-const APP_VER = '1.5';
+const APP_VER = '1.6';
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const BG_LIST = [
   { id:'lines', name:'سطور' },
@@ -90,7 +90,7 @@ let route = { name: 'list', id: null };
 let saveTimer = null;
 
 function blankState(){
-  return { v: 4, prefs: { bg: 'lines', fs: 1 }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0 } };
+  return { v: 4, prefs: { bg: 'lines', fs: 1 }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0, idx: {} } };
 }
 function normalizeAudio(a){
   a = a || {};
@@ -172,7 +172,8 @@ function loadState(){
     s.lessons = Array.isArray(s.lessons) ? s.lessons.map(normalizeLesson) : [];
     s.tombs = (s.tombs && typeof s.tombs === 'object') ? s.tombs : {};
     s.big = (s.big && typeof s.big === 'object') ? s.big : {};
-    s.sync = Object.assign({ on: true, last: 0 }, s.sync || {});
+    s.sync = Object.assign({ on: true, last: 0, idx: {} }, s.sync || {});
+    if (!s.sync.idx || typeof s.sync.idx !== 'object') s.sync.idx = {};
     s.__migrated = s.v !== 4;
     s.lessons.forEach(l => { delete l.__migrated; });
     s.v = 4;

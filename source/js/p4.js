@@ -530,7 +530,8 @@ function openSettings(){
     sheet.appendChild(el('h4', { text: 'الإعدادات' }));
 
     const syncRow = el('button', { class: 'list-row' });
-    syncRow.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>المزامنة</b><small>' + esc(syncLabel()) + (state.sync.last ? ' · ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';
+    const acc = syncGoogle();
+    syncRow.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>الحساب والمزامنة</b><small>' + esc(acc ? (acc.email || 'حساب جوجل') : 'سجّل دخول بحساب جوجل') + ' · ' + esc(syncLabel()) + '</small></span>';
     syncRow.addEventListener('click', () => { close(); openSyncSheet(); });
     sheet.appendChild(syncRow);
 

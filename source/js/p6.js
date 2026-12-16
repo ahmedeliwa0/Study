@@ -46,8 +46,8 @@ function syncLabel(){
   if (k === 'google') return 'محتاج صلاحية جوجل';
   if (k === 'scope') return 'صلاحية جوجل ناقصة';
   if (k === 'switch') return 'اختار دروس مين';
-  if (k === 'denied') return 'القواعد رافضة';
-  if (k === 'badkey') return 'مفتاح Firebase غلط';
+  if (k === 'denied') return 'المزامنة واقفة';
+  if (k === 'badkey') return 'المزامنة واقفة';
   if (k === 'partial') return 'متزامن — فيه درس كبير';
   if (k === 'err') return 'المزامنة واقفة';
   if (k === 'off') return 'المزامنة مقفولة';
@@ -288,7 +288,7 @@ async function fbMergeOld(c){
 function openAccountSwitchSheet(prevUid, c){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: 'دروس الجهاز مش بتاعة الحساب ده' }));
-    sheet.appendChild(el('p', { class: 'note', text: 'دخلت بحساب ' + (c.email || 'جوجل') + '، والكاش اللي على الجهاز ده كان متزامن مع حساب تاني. تختار إيه؟' }));
+    sheet.appendChild(el('p', { class: 'note', text: 'دخلت بحساب ' + (c.email || 'جوجل') + ' والكاش بتاع حساب تاني.' }));
     const up = el('button', { class: 'list-row', id: 'switchUpload' });
     up.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>ارفع دروس الجهاز للحساب ده</b><small>هتبقى موجودة على الحساب ده كمان</small></span>';
     up.addEventListener('click', () => { close(); fbAdoptLocalIntoAccount(c); });
@@ -538,11 +538,11 @@ function openSyncSheet(){
     if (signed){
       const acc = el('div', { class: 'list-row', id: 'syncAccount' });
       acc.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>' + esc(g.email || 'حساب جوجل') + '</b><small>' +
-        esc(syncLabel()) + (state.sync.last ? ' · آخر مزامنة ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';
+        esc(syncLabel()) + (state.sync.last ? ' · ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';
       sheet.appendChild(acc);
     } else {
       const go2 = el('button', { class: 'list-row', id: 'googleSignIn' });
-      go2.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>سجّل دخول بحساب جوجل</b><small>دروسك تبقى في السحابة وتفتحها من أي جهاز</small></span>';
+      go2.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>سجّل دخول بحساب جوجل</b><small>دروسك في السحابة على حسابك</small></span>';
       go2.addEventListener('click', async () => {
         close();
         try { await fbSignInGoogle(true); }
@@ -550,7 +550,7 @@ function openSyncSheet(){
       });
       sheet.appendChild(go2);
       if (syncHasAccount()){
-        sheet.appendChild(el('p', { class: 'note', text: 'الجهاز ده لسه متزامن بحساب قديم (من نسخة 1.5). أول ما تدخل بجوجل، دروسه بتترفع لحسابك.' }));
+        sheet.appendChild(el('p', { class: 'note', text: 'الجهاز لسه على حساب قديم.' }));
       }
     }
 
@@ -558,7 +558,7 @@ function openSyncSheet(){
 
     if (syncState.kind === 'switch'){
       const sw = el('button', { class: 'list-row', id: 'switchRow' });
-      sw.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>دروس الجهاز مش بتاعة الحساب ده</b><small>اختار ترفعها للحساب ولا تبدأ من دروس الحساب</small></span>';
+      sw.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>دروس الجهاز مش بتاعة الحساب ده</b><small>ارفعها ولا ابدأ من الحساب</small></span>';
       sw.addEventListener('click', () => {
         const cur = syncCreds();
         const s = syncSwitchGet() || {};
@@ -577,15 +577,15 @@ function openSyncSheet(){
       sheet.appendChild(now);
 
       const out = el('button', { class: 'list-row', id: 'signOut' });
-      out.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>خروج من الحساب</b><small>الدروس اللي على الجهاز هتفضل زي ما هي</small></span>';
+      out.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>خروج من الحساب</b><small>الدروس على الجهاز تفضل زي ما هي</small></span>';
       out.addEventListener('click', () => { close(); fbSignOut(); });
       sheet.appendChild(out);
     }
 
     if (syncState.kind === 'scope'){
-      sheet.appendChild(el('p', { class: 'note', text: 'الحساب لازم توكن جوجل فيه بياناتك الأساسية (openid/email) — لو جاي من الغلاف، الغلاف لازم يرجّع id_token مع التوكن.' }));
+      sheet.appendChild(el('p', { class: 'note', text: 'الغلاف لازم يرجّع id_token مع التوكن.' }));
     }
-    sheet.appendChild(el('p', { class: 'note', text: 'دروسك محفوظة في السحابة على حسابك، والجهاز بيشتغل كاش للأوفلاين. التسجيلات الصوتية بتترفع على Google Drive بتاعك، ومرجع الملف في الدرس.' }));
+    sheet.appendChild(el('p', { class: 'note', text: 'الدروس في السحابة على حسابك، والجهاز كاش للأوفلاين.' }));
   });
 }
 

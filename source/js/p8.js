@@ -12,6 +12,10 @@
 
 const DRIVE_CLIENT_ID = '23416364572-ttgep4qcaepsael88lgtqm7l5b9kltpc.apps.googleusercontent.com'; // ← Client ID (Web application) من Google Cloud — مشروع study-1e789
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+// نفس التوكن بقى هو هوية الحساب كمان (Firebase): openid/email/profile هي اللي
+// بتخلّي جوجل ترجّع id_token، والـid_token هو اللي Firebase بيبني عليه الحساب،
+// فمهما اتغير الجهاز نفس حساب جوجل = نفس الدروس.
+const DRIVE_SCOPES = 'openid email profile ' + DRIVE_SCOPE;
 const DRIVE_FOLDER_NAME = 'مذاكرة';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UP = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -62,18 +66,21 @@ function driveRedirectUri(){
 }
 
 function driveAuthUrl(prompt){
-  const state = uid() + uid();
+  const st = uid() + uid();
+  const nonce = uid() + uid() + uid();
   const q = [
     ['client_id', DRIVE_CLIENT_ID],
     ['redirect_uri', driveRedirectUri()],
-    ['response_type', 'token'],
-    ['scope', DRIVE_SCOPE],
+    // token + id_token مع بعض: التوكن لدرايف، والـid_token لهوية الحساب في Firebase
+    ['response_type', 'token id_token'],
+    ['scope', DRIVE_SCOPES],
     ['include_granted_scopes', 'true'],
-    ['state', state]
+    ['nonce', nonce],
+    ['state', st]
   ];
   if (prompt) q.push(['prompt', prompt]);
   const qs = q.map(kv => encodeURIComponent(kv[0]) + '=' + encodeURIComponent(kv[1])).join('&');
-  return { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + qs, state: state };
+  return { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + qs, state: st, nonce: nonce };
 }
 
 function driveGo(url){ location.assign(url); }   // seam للاختبار
@@ -129,7 +136,7 @@ function driveStartRedirect(prompt){
     return;
   }
   const a = driveAuthUrl(prompt);
-  driveStateWrite({ state: a.state, at: Date.now(), prompt: prompt || '' });
+  driveStateWrite({ state: a.state, nonce: a.nonce, at: Date.now(), prompt: prompt || '' });
   driveNoteSet('busy', 'بيفتح جوجل…');
   driveGo(a.url);
 }
@@ -153,6 +160,10 @@ function driveHandleReturn(){
     driveNoteSet('warn', 'رد جوجل مش متطابق — جرّب تاني');
     return true;
   }
+  if (q.id_token && pend && pend.nonce && q.nonce && q.nonce !== pend.nonce){
+    driveNoteSet('warn', 'رد جوجل مش متطابق — جرّب تاني');
+    return true;
+  }
   driveStateClear();
 
   if (q.error){
@@ -163,13 +174,14 @@ function driveHandleReturn(){
     return true;
   }
 
-  driveTok = { token: q.access_token, exp: Date.now() + (+q.expires_in || 3600) * 1000 };
+  driveTok = { token: q.access_token, exp: Date.now() + (+q.expires_in || 3600) * 1000, idToken: q.id_token || '', idExp: q.id_token ? Date.now() + (+q.expires_in || 3600) * 1000 : 0 };
   driveTokSave();
   driveWanted = true;
   driveStoreWrite({ wanted: true, at: Date.now() });
   driveNoteSet('ok', '');
   toast('اتربط بجوجل درايف');
   driveRunQueue(true);
+  driveAfterToken();          // نفس التوكن بيدخل بيه على Firebase كمان
   return true;
 }
 
@@ -192,7 +204,7 @@ async function driveEnsureToken(interactive){
    أو ترجّع interaction_required من غير أي شاشة. */
 function driveSilentRedirect(){
   const a = driveAuthUrl('none');
-  driveStateWrite({ state: a.state, at: Date.now(), prompt: 'none', auto: Date.now() });
+  driveStateWrite({ state: a.state, nonce: a.nonce, at: Date.now(), prompt: 'none', auto: Date.now() });
   driveGo(a.url);
 }
 
@@ -242,12 +254,19 @@ function driveNativeAdopt(t){
   const at = tok.access_token || tok.accessToken || '';
   if (!at) return false;
   const exp = +(tok.expires_in || tok.expiresIn || 3600) || 3600;
-  driveTok = { token: at, exp: Date.now() + exp * 1000 };
+  const idt = tok.id_token || tok.idToken || '';
+  driveTok = { token: at, exp: Date.now() + exp * 1000, idToken: idt, idExp: idt ? Date.now() + exp * 1000 : 0 };
   driveTokSave();
   driveWanted = true;
   driveStoreWrite({ wanted: true, at: Date.now() });
   driveNoteSet('ok', '');
+  driveAfterToken();
   return true;
+}
+
+/* التوكن ده كفاية للهوية كمان: لو مفيش حساب Firebase لسه، p6 بيحوّله لحساب. */
+function driveAfterToken(){
+  try { if (typeof fbMaybeAdoptGoogleToken === 'function') fbMaybeAdoptGoogleToken(); } catch (e) {}
 }
 
 function driveNativeRequest(mode){
@@ -543,7 +562,9 @@ async function driveConnect(){
   driveStartRedirect('consent');
   return true;
 }
-function driveDisconnect(){
+/* بيمسح التوكن بس (من غير رسالة): الخروج من الحساب بيستخدمه، لأن الهوية
+   والدرايف على نفس حساب جوجل. */
+function driveForget(){
   driveWanted = false;
   driveTok = null;
   driveTokSave();
@@ -551,6 +572,9 @@ function driveDisconnect(){
   driveStoreWrite({ wanted: false });
   driveNoteSet('off', '');
   if (typeof window.__audioRepaint === 'function') window.__audioRepaint();
+}
+function driveDisconnect(){
+  driveForget();
   toast('اتفصل عن درايف');
 }
 
