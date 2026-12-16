@@ -824,7 +824,7 @@ function renderList(app){
       em.innerHTML =
         '<div class="art">' + ICON.book + '</div>' +
         '<h3>ابدأ أول درس</h3>' +
-        '<p>عنوان الدرس وتاريخه، العناوين الرئيسية والفرعية، الخطوات اللي هتمشي عليها، والملخص في الآخر. كله محفوظ ويرجعلك في أي وقت.</p>' +
+        '<p>عنوان، خطوات، وملخص — في درس واحد.</p>' +
         '<div class="cta"><button class="btn primary" id="newFirst">' + ICON.plus + ' درس جديد</button>' +
         '<button class="btn ghost" id="demoBtn">شوف مثال</button></div>';
       cards.appendChild(em);
@@ -1036,6 +1036,7 @@ function renderLesson(app, l){
   main.appendChild(page);
   app.appendChild(main);
 
+
   /* ---- الشريط السفلي ---- */
   const dock = el('div', { class: 'dock' });
   const drawBtn = el('button', { class: 'btn', id: 'drawBtn' });
@@ -1237,7 +1238,32 @@ function renderLesson(app, l){
   paintAudio();
   refreshCounts();
   autosize(sum);
-  requestAnimationFrame(() => { autosize(title); autosizeAll(paper); });
+  /* ---- ترحيل رسم 1.5 ----
+     الرسم في 1.5 كان بيتحفظ بإحداثيات الصفحة كلها (ومفيش inkW)، والرسم في 1.4+
+     بإحداثيات ورقة الملخص (ومعاه inkW). فمرة واحدة بنزحزح الرسومات القديمة
+     مسافة الورقة جوه الصفحة: اللي كان فوق الملخص يقعد مكانه بالظبط، واللي كان
+     برة الورقة يفضل مخزّن زي ما هو بس مش بيبان (الورقة بتقصه).
+     لازم بعد ما الصفحة تترسم كلها (العناوين والخطوات والملخص) عشان مكان الورقة يبقى نهائي. */
+  function migratePageInk(){
+    if (!l.strokes || !l.strokes.length || Number(l.inkW)) return;
+    const host = $('#sumPaper');
+    if (!host) return;
+    const pb = page.getBoundingClientRect(), sb = host.getBoundingClientRect();
+    if (!pb.width || !sb.width) return;
+    const dx = sb.left - pb.left, dy = sb.top - pb.top;
+    l.strokes.forEach(st => {
+      if (!st || !Array.isArray(st.p)) return;
+      for (let i = 0; i < st.p.length; i += 2){ st.p[i] -= dx; st.p[i + 1] -= dy; }
+    });
+    l.inkW = Math.round(sb.width);
+    touch(l); persist(true);
+  }
+
+  requestAnimationFrame(() => {
+    autosize(title); autosizeAll(paper);
+    migratePageInk();
+    paintInk(l);
+  });
 
   $('#backBtn', bar).addEventListener('click', () => go('list'));
   $('#menuBtn', bar).addEventListener('click', () => openLessonMenu(l));
@@ -1872,10 +1898,9 @@ function openBackgroundSheet(l){
 function openLessonMenu(l){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: l.title || 'الدرس' }));
-    sheet.appendChild(el('p', { class: 'note', text: 'خيارات الدرس' }));
 
     const dup = el('button', { class: 'list-row' });
-    dup.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>نسخة من الدرس</b><small>عشان تبدأ منه في درس تاني</small></span>';
+    dup.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>نسخة من الدرس</b><small>تبدأ منها درس جديد</small></span>';
     dup.addEventListener('click', () => {
       const copy = normalizeLesson(JSON.parse(JSON.stringify(l)));
       copy.id = uid(); copy.title = (l.title || 'درس') + ' — نسخة'; copy.created = Date.now(); copy.updated = Date.now();
@@ -1884,7 +1909,7 @@ function openLessonMenu(l){
     });
 
     const txt = el('button', { class: 'list-row' });
-    txt.innerHTML = '<span class="ic">' + ICON.text + '</span><span class="lbl"><b>نسخ الدرس كنص</b><small>عناوين وخطوات وملخص — للصق في أي حتة</small></span>';
+    txt.innerHTML = '<span class="ic">' + ICON.text + '</span><span class="lbl"><b>نسخ الدرس كنص</b><small>عناوين وخطوات وملخص</small></span>';
     txt.addEventListener('click', async () => {
       const t = lessonToText(l);
       try { await navigator.clipboard.writeText(t); toast('اتنسخ'); }
@@ -1946,8 +1971,6 @@ function downloadFile(name, text, type){
 function openSettings(){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: 'الإعدادات' }));
-    sheet.appendChild(el('p', { class: 'note', text: 'النسخ الاحتياطي وبياناتك' }));
-    sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'دروسك محفوظة جوه المتصفح اللي فاتح منه الملف. لو مسحت بيانات المتصفح هتروح، فخد نسخة احتياطية من وقت للتاني.' }));
 
     const syncRow = el('button', { class: 'list-row' });
     syncRow.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>المزامنة</b><small>' + esc(syncLabel()) + (state.sync.last ? ' · ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';
@@ -1965,7 +1988,7 @@ function openSettings(){
     sheet.appendChild(driveRow);
 
     const exp = el('button', { class: 'list-row' });
-    exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف فيه كل دروسك — احفظه في أي حتة</small></span>';
+    exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف بكل دروسك</small></span>';
     exp.addEventListener('click', () => {
       const d = new Date();
       downloadFile('mzakra-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '.json', JSON.stringify(state, null, 1), 'application/json');
@@ -1973,7 +1996,7 @@ function openSettings(){
     });
 
     const imp = el('button', { class: 'list-row' });
-    imp.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>استرجاع نسخة</b><small>هيضيف الدروس اللي في الملف</small></span>';
+    imp.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>استرجاع نسخة</b><small>يضيف دروس الملف</small></span>';
     const file = el('input', { type: 'file', accept: 'application/json,.json', style: 'display:none' });
     file.addEventListener('change', () => {
       const f = file.files && file.files[0];
@@ -1993,20 +2016,8 @@ function openSettings(){
     });
     imp.addEventListener('click', () => file.click());
 
-    // المساحة اللي دروسك واخداها على الجهاز فعلاً (بايتات النص المحفوظ)،
-    // مش كوتا المتصفح — الكوتا رقم مش مفيد للمستخدم
-    let used = 0;
-    try { used = new TextEncoder().encode(localStorage.getItem(KEY) || '').length; } catch (e) {}
-    const kb = used / 1024;
-    const usedTxt = kb < 1 ? 'أقل من كيلو' : (kb < 1000 ? Math.round(kb) + ' كيلو' : (kb / 1024).toFixed(1) + ' ميجا');
-    const pendingTxt = driveLocalCount() ? ' · ' + driveLocalCount() + ' تسجيل لسه على الجهاز' : '';
-    const audioTxt = driveLinked() ? 'التسجيلات الصوتية بتترفع على Google Drive'
-      : driveConfigured() ? 'التسجيلات الصوتية على جهازك — اربط Google Drive من فوق'
-      : 'التسجيلات الصوتية بتفضل على جهازك';
     const about = el('div', { class: 'list-row' });
-    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b>' +
-      '<small>المساحة المستخدمة على جهازك: ' + usedTxt + pendingTxt + '</small>' +
-      '<small>' + audioTxt + '</small></span>';
+    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b></span>';
 
     sheet.appendChild(exp); sheet.appendChild(imp); sheet.appendChild(file); sheet.appendChild(about);
 
@@ -2098,8 +2109,8 @@ function syncLabel(){
   if (k === 'busy') return 'بيتزامن…';
   if (k === 'offline') return 'من غير نت';
   if (k === 'auth-off') return 'المزامنة محتاجة تفعيل';
-  if (k === 'denied') return 'القواعد رافضة';
-  if (k === 'badkey') return 'مفتاح Firebase غلط';
+  if (k === 'denied') return 'المزامنة واقفة';
+  if (k === 'badkey') return 'المزامنة واقفة';
   if (k === 'partial') return 'متزامن — فيه درس كبير';
   if (k === 'err') return 'المزامنة واقفة';
   if (k === 'off') return 'المزامنة مقفولة';
@@ -2327,16 +2338,16 @@ function openSyncSheet(){
     sheet.appendChild(el('p', { class: 'note', text: syncLabel() + (syncState.extra ? ' · ' + syncState.extra : '') }));
     sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: state.sync.last ? 'آخر مزامنة: ' + fmtWhen(state.sync.last) : 'لسه مزامنش ولا مرة.' }));
     if (syncState.kind === 'auth-off'){
-      sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'لازم تفعّل Anonymous من Firebase ← Authentication ← Sign-in method، وبعدها المزامنة هتشتغل لوحدها. دروسك محفوظة على الجهاز زي ما هي.' }));
+      sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'المزامنة محتاجة تفعيل.' }));
     }
 
     const now = el('button', { class: 'list-row' });
-    now.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>زامن دلوقتي</b><small>بياخد ثانية لو فيه نت</small></span>';
+    now.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>زامن دلوقتي</b><small>بياخد ثانية</small></span>';
     now.addEventListener('click', () => { close(); syncRun(); });
     sheet.appendChild(now);
 
     const code = el('button', { class: 'list-row' });
-    code.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>كود الجهاز</b><small>تنقله لجهاز تاني عشان دروسك تبقى معاك</small></span>';
+    code.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>كود الجهاز</b><small>لنقل دروسك لجهاز تاني</small></span>';
     code.addEventListener('click', async () => {
       const c = syncCreds();
       if (!c.refreshToken) return toast('لسه مفيش حساب مزامنة');
@@ -2359,12 +2370,12 @@ function openSyncSheet(){
       await syncRun();
       toast('اتربط — بننزّل دروسك');
     });
-    linkWrap.appendChild(el('p', { class: 'note', text: 'لو عندك جهاز تاني وعايز دروسه تيجي هنا، هات كود الجهاز من هناك والصقه:' }));
+    linkWrap.appendChild(el('p', { class: 'note', text: 'الصق كود الجهاز التاني:' }));
     linkWrap.appendChild(ta);
     linkWrap.appendChild(go);
     sheet.appendChild(linkWrap);
 
-    sheet.appendChild(el('p', { class: 'note', text: 'التسجيلات الصوتية بتترفع على Google Drive بتاعك، ومرجع الملف مش بيتزامن بين الأجهزة.' }));
+    sheet.appendChild(el('p', { class: 'note', text: 'التسجيلات بتترفع على Google Drive.' }));
   });
 }
 
@@ -2388,7 +2399,7 @@ function syncBoot(){
   function askExit(){
     openSheet((sheet, close) => {
       sheet.appendChild(el('h4', { text: 'تخرج من مذاكرة؟' }));
-      sheet.appendChild(el('p', { class: 'note', text: 'دروسك محفوظة على الجهاز، وهتلاقيها زي ما هي لما تفتح تاني.' }));
+      sheet.appendChild(el('p', { class: 'note', text: 'دروسك محفوظة وهترجع زي ما هي.' }));
       const out = el('button', { class: 'list-row danger' });
       out.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>خروج</b><small>هقفل التطبيق</small></span>';
       out.addEventListener('click', () => {
@@ -2972,7 +2983,7 @@ function driveDisconnect(){
   driveStoreWrite({ wanted: false });
   driveNoteSet('off', '');
   if (typeof window.__audioRepaint === 'function') window.__audioRepaint();
-  toast('اتفصل عن درايف — التسجيلات اللي على الجهاز هتفضل زي ما هي');
+  toast('اتفصل عن درايف');
 }
 
 /* ---------- تشغيل التسجيل من درايف ---------- */
@@ -3019,15 +3030,15 @@ function openDriveSheet(){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: 'جوجل درايف' }));
     if (!driveConfigured()){
-      sheet.appendChild(el('p', { class: 'note', text: 'محتاجين صلاحية من جوجل الأول (Client ID من Google Cloud) قبل ما التطبيق يقدر يرفع. لحد ما تتظبط، التسجيلات بتفضل على الجهاز وبتشتغل عادي.' }));
+      sheet.appendChild(el('p', { class: 'note', text: 'الرفع مش متاح دلوقتي — التسجيلات بتفضل على الجهاز.' }));
       return;
     }
-    sheet.appendChild(el('p', { class: 'note', text: driveLinked() ? (driveReady() ? 'متصل بحسابك في جوجل.' : 'متصل — هيطلب الصلاحية أول ما ترفع.') : 'مش متصل. لما تربط، كل تسجيل بيخلص بيترفع على درايف ويتشال من الجهاز.' }));
+    sheet.appendChild(el('p', { class: 'note', text: driveLinked() ? (driveReady() ? 'متصل بحسابك.' : 'متصل — هيطلب الصلاحية عند أول رفع.') : 'مش متصل — التسجيلات بتفضل على الجهاز.' }));
 
     const pending = driveLocalCount();
     if (!driveLinked()){
       const link = el('button', { class: 'list-row' });
-      link.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>اربط جوجل درايف</b><small>شاشة جوجل بتوافق فيها على ملفات التطبيق بس</small></span>';
+      link.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>اربط جوجل درايف</b><small>بموافقة من جوجل</small></span>';
       link.addEventListener('click', async () => {
         const ok = await driveConnect();
         if (ok){ close(); openDriveSheet(); }
@@ -3041,12 +3052,12 @@ function openDriveSheet(){
         sheet.appendChild(up);
       }
       const off = el('button', { class: 'list-row' });
-      off.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>افصل درايف</b><small>التسجيلات اللي على الجهاز هتفضل زي ما هي</small></span>';
+      off.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>افصل درايف</b><small>التسجيلات على الجهاز تفضل زي ما هي</small></span>';
       off.addEventListener('click', () => { close(); driveDisconnect(); });
       sheet.appendChild(off);
     }
 
-    sheet.appendChild(el('p', { class: 'note', text: 'الملفات بتتحفظ في فولدر «مذاكرة» على درايفك، خاصة بحسابك — مفيش أي مشاركة ولا لينك عام. اللي على درايف مبيتفتحش من غير نت.' }));
+    sheet.appendChild(el('p', { class: 'note', text: 'الملفات خاصة بحسابك، في فولدر «مذاكرة».' }));
   });
 }
 

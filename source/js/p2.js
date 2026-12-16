@@ -82,7 +82,7 @@ function renderList(app){
       em.innerHTML =
         '<div class="art">' + ICON.book + '</div>' +
         '<h3>ابدأ أول درس</h3>' +
-        '<p>عنوان الدرس وتاريخه، العناوين الرئيسية والفرعية، الخطوات اللي هتمشي عليها، والملخص في الآخر. كله محفوظ ويرجعلك في أي وقت.</p>' +
+        '<p>عنوان، خطوات، وملخص — في درس واحد.</p>' +
         '<div class="cta"><button class="btn primary" id="newFirst">' + ICON.plus + ' درس جديد</button>' +
         '<button class="btn ghost" id="demoBtn">شوف مثال</button></div>';
       cards.appendChild(em);

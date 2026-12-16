@@ -9,7 +9,7 @@
   function askExit(){
     openSheet((sheet, close) => {
       sheet.appendChild(el('h4', { text: 'تخرج من مذاكرة؟' }));
-      sheet.appendChild(el('p', { class: 'note', text: 'دروسك محفوظة على الجهاز، وهتلاقيها زي ما هي لما تفتح تاني.' }));
+      sheet.appendChild(el('p', { class: 'note', text: 'دروسك محفوظة وهترجع زي ما هي.' }));
       const out = el('button', { class: 'list-row danger' });
       out.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>خروج</b><small>هقفل التطبيق</small></span>';
       out.addEventListener('click', () => {

@@ -551,7 +551,7 @@ function driveDisconnect(){
   driveStoreWrite({ wanted: false });
   driveNoteSet('off', '');
   if (typeof window.__audioRepaint === 'function') window.__audioRepaint();
-  toast('اتفصل عن درايف — التسجيلات اللي على الجهاز هتفضل زي ما هي');
+  toast('اتفصل عن درايف');
 }
 
 /* ---------- تشغيل التسجيل من درايف ---------- */
@@ -598,15 +598,15 @@ function openDriveSheet(){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: 'جوجل درايف' }));
     if (!driveConfigured()){
-      sheet.appendChild(el('p', { class: 'note', text: 'محتاجين صلاحية من جوجل الأول (Client ID من Google Cloud) قبل ما التطبيق يقدر يرفع. لحد ما تتظبط، التسجيلات بتفضل على الجهاز وبتشتغل عادي.' }));
+      sheet.appendChild(el('p', { class: 'note', text: 'الرفع مش متاح دلوقتي — التسجيلات بتفضل على الجهاز.' }));
       return;
     }
-    sheet.appendChild(el('p', { class: 'note', text: driveLinked() ? (driveReady() ? 'متصل بحسابك في جوجل.' : 'متصل — هيطلب الصلاحية أول ما ترفع.') : 'مش متصل. لما تربط، كل تسجيل بيخلص بيترفع على درايف ويتشال من الجهاز.' }));
+    sheet.appendChild(el('p', { class: 'note', text: driveLinked() ? (driveReady() ? 'متصل بحسابك.' : 'متصل — هيطلب الصلاحية عند أول رفع.') : 'مش متصل — التسجيلات بتفضل على الجهاز.' }));
 
     const pending = driveLocalCount();
     if (!driveLinked()){
       const link = el('button', { class: 'list-row' });
-      link.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>اربط جوجل درايف</b><small>شاشة جوجل بتوافق فيها على ملفات التطبيق بس</small></span>';
+      link.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>اربط جوجل درايف</b><small>بموافقة من جوجل</small></span>';
       link.addEventListener('click', async () => {
         const ok = await driveConnect();
         if (ok){ close(); openDriveSheet(); }
@@ -620,12 +620,12 @@ function openDriveSheet(){
         sheet.appendChild(up);
       }
       const off = el('button', { class: 'list-row' });
-      off.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>افصل درايف</b><small>التسجيلات اللي على الجهاز هتفضل زي ما هي</small></span>';
+      off.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>افصل درايف</b><small>التسجيلات على الجهاز تفضل زي ما هي</small></span>';
       off.addEventListener('click', () => { close(); driveDisconnect(); });
       sheet.appendChild(off);
     }
 
-    sheet.appendChild(el('p', { class: 'note', text: 'الملفات بتتحفظ في فولدر «مذاكرة» على درايفك، خاصة بحسابك — مفيش أي مشاركة ولا لينك عام. اللي على درايف مبيتفتحش من غير نت.' }));
+    sheet.appendChild(el('p', { class: 'note', text: 'الملفات خاصة بحسابك، في فولدر «مذاكرة».' }));
   });
 }
 

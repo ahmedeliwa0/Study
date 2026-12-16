@@ -455,10 +455,9 @@ function openBackgroundSheet(l){
 function openLessonMenu(l){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: l.title || 'الدرس' }));
-    sheet.appendChild(el('p', { class: 'note', text: 'خيارات الدرس' }));
 
     const dup = el('button', { class: 'list-row' });
-    dup.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>نسخة من الدرس</b><small>عشان تبدأ منه في درس تاني</small></span>';
+    dup.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>نسخة من الدرس</b><small>تبدأ منها درس جديد</small></span>';
     dup.addEventListener('click', () => {
       const copy = normalizeLesson(JSON.parse(JSON.stringify(l)));
       copy.id = uid(); copy.title = (l.title || 'درس') + ' — نسخة'; copy.created = Date.now(); copy.updated = Date.now();
@@ -467,7 +466,7 @@ function openLessonMenu(l){
     });
 
     const txt = el('button', { class: 'list-row' });
-    txt.innerHTML = '<span class="ic">' + ICON.text + '</span><span class="lbl"><b>نسخ الدرس كنص</b><small>عناوين وخطوات وملخص — للصق في أي حتة</small></span>';
+    txt.innerHTML = '<span class="ic">' + ICON.text + '</span><span class="lbl"><b>نسخ الدرس كنص</b><small>عناوين وخطوات وملخص</small></span>';
     txt.addEventListener('click', async () => {
       const t = lessonToText(l);
       try { await navigator.clipboard.writeText(t); toast('اتنسخ'); }
@@ -529,8 +528,6 @@ function downloadFile(name, text, type){
 function openSettings(){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: 'الإعدادات' }));
-    sheet.appendChild(el('p', { class: 'note', text: 'النسخ الاحتياطي وبياناتك' }));
-    sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'دروسك محفوظة جوه المتصفح اللي فاتح منه الملف. لو مسحت بيانات المتصفح هتروح، فخد نسخة احتياطية من وقت للتاني.' }));
 
     const syncRow = el('button', { class: 'list-row' });
     syncRow.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>المزامنة</b><small>' + esc(syncLabel()) + (state.sync.last ? ' · ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';
@@ -548,7 +545,7 @@ function openSettings(){
     sheet.appendChild(driveRow);
 
     const exp = el('button', { class: 'list-row' });
-    exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف فيه كل دروسك — احفظه في أي حتة</small></span>';
+    exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف بكل دروسك</small></span>';
     exp.addEventListener('click', () => {
       const d = new Date();
       downloadFile('mzakra-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '.json', JSON.stringify(state, null, 1), 'application/json');
@@ -556,7 +553,7 @@ function openSettings(){
     });
 
     const imp = el('button', { class: 'list-row' });
-    imp.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>استرجاع نسخة</b><small>هيضيف الدروس اللي في الملف</small></span>';
+    imp.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>استرجاع نسخة</b><small>يضيف دروس الملف</small></span>';
     const file = el('input', { type: 'file', accept: 'application/json,.json', style: 'display:none' });
     file.addEventListener('change', () => {
       const f = file.files && file.files[0];
@@ -576,20 +573,8 @@ function openSettings(){
     });
     imp.addEventListener('click', () => file.click());
 
-    // المساحة اللي دروسك واخداها على الجهاز فعلاً (بايتات النص المحفوظ)،
-    // مش كوتا المتصفح — الكوتا رقم مش مفيد للمستخدم
-    let used = 0;
-    try { used = new TextEncoder().encode(localStorage.getItem(KEY) || '').length; } catch (e) {}
-    const kb = used / 1024;
-    const usedTxt = kb < 1 ? 'أقل من كيلو' : (kb < 1000 ? Math.round(kb) + ' كيلو' : (kb / 1024).toFixed(1) + ' ميجا');
-    const pendingTxt = driveLocalCount() ? ' · ' + driveLocalCount() + ' تسجيل لسه على الجهاز' : '';
-    const audioTxt = driveLinked() ? 'التسجيلات الصوتية بتترفع على Google Drive'
-      : driveConfigured() ? 'التسجيلات الصوتية على جهازك — اربط Google Drive من فوق'
-      : 'التسجيلات الصوتية بتفضل على جهازك';
     const about = el('div', { class: 'list-row' });
-    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b>' +
-      '<small>المساحة المستخدمة على جهازك: ' + usedTxt + pendingTxt + '</small>' +
-      '<small>' + audioTxt + '</small></span>';
+    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b></span>';
 
     sheet.appendChild(exp); sheet.appendChild(imp); sheet.appendChild(file); sheet.appendChild(about);
 

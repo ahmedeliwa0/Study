@@ -22,8 +22,8 @@ function syncLabel(){
   if (k === 'busy') return 'بيتزامن…';
   if (k === 'offline') return 'من غير نت';
   if (k === 'auth-off') return 'المزامنة محتاجة تفعيل';
-  if (k === 'denied') return 'القواعد رافضة';
-  if (k === 'badkey') return 'مفتاح Firebase غلط';
+  if (k === 'denied') return 'المزامنة واقفة';
+  if (k === 'badkey') return 'المزامنة واقفة';
   if (k === 'partial') return 'متزامن — فيه درس كبير';
   if (k === 'err') return 'المزامنة واقفة';
   if (k === 'off') return 'المزامنة مقفولة';
@@ -251,16 +251,16 @@ function openSyncSheet(){
     sheet.appendChild(el('p', { class: 'note', text: syncLabel() + (syncState.extra ? ' · ' + syncState.extra : '') }));
     sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: state.sync.last ? 'آخر مزامنة: ' + fmtWhen(state.sync.last) : 'لسه مزامنش ولا مرة.' }));
     if (syncState.kind === 'auth-off'){
-      sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'لازم تفعّل Anonymous من Firebase ← Authentication ← Sign-in method، وبعدها المزامنة هتشتغل لوحدها. دروسك محفوظة على الجهاز زي ما هي.' }));
+      sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'المزامنة محتاجة تفعيل.' }));
     }
 
     const now = el('button', { class: 'list-row' });
-    now.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>زامن دلوقتي</b><small>بياخد ثانية لو فيه نت</small></span>';
+    now.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>زامن دلوقتي</b><small>بياخد ثانية</small></span>';
     now.addEventListener('click', () => { close(); syncRun(); });
     sheet.appendChild(now);
 
     const code = el('button', { class: 'list-row' });
-    code.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>كود الجهاز</b><small>تنقله لجهاز تاني عشان دروسك تبقى معاك</small></span>';
+    code.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>كود الجهاز</b><small>لنقل دروسك لجهاز تاني</small></span>';
     code.addEventListener('click', async () => {
       const c = syncCreds();
       if (!c.refreshToken) return toast('لسه مفيش حساب مزامنة');
@@ -283,12 +283,12 @@ function openSyncSheet(){
       await syncRun();
       toast('اتربط — بننزّل دروسك');
     });
-    linkWrap.appendChild(el('p', { class: 'note', text: 'لو عندك جهاز تاني وعايز دروسه تيجي هنا، هات كود الجهاز من هناك والصقه:' }));
+    linkWrap.appendChild(el('p', { class: 'note', text: 'الصق كود الجهاز التاني:' }));
     linkWrap.appendChild(ta);
     linkWrap.appendChild(go);
     sheet.appendChild(linkWrap);
 
-    sheet.appendChild(el('p', { class: 'note', text: 'التسجيلات الصوتية بتترفع على Google Drive بتاعك، ومرجع الملف مش بيتزامن بين الأجهزة.' }));
+    sheet.appendChild(el('p', { class: 'note', text: 'التسجيلات بتترفع على Google Drive.' }));
   });
 }
 

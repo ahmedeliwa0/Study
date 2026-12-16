@@ -129,6 +129,7 @@ function renderLesson(app, l){
   main.appendChild(page);
   app.appendChild(main);
 
+
   /* ---- الشريط السفلي ---- */
   const dock = el('div', { class: 'dock' });
   const drawBtn = el('button', { class: 'btn', id: 'drawBtn' });
@@ -330,7 +331,32 @@ function renderLesson(app, l){
   paintAudio();
   refreshCounts();
   autosize(sum);
-  requestAnimationFrame(() => { autosize(title); autosizeAll(paper); });
+  /* ---- ترحيل رسم 1.5 ----
+     الرسم في 1.5 كان بيتحفظ بإحداثيات الصفحة كلها (ومفيش inkW)، والرسم في 1.4+
+     بإحداثيات ورقة الملخص (ومعاه inkW). فمرة واحدة بنزحزح الرسومات القديمة
+     مسافة الورقة جوه الصفحة: اللي كان فوق الملخص يقعد مكانه بالظبط، واللي كان
+     برة الورقة يفضل مخزّن زي ما هو بس مش بيبان (الورقة بتقصه).
+     لازم بعد ما الصفحة تترسم كلها (العناوين والخطوات والملخص) عشان مكان الورقة يبقى نهائي. */
+  function migratePageInk(){
+    if (!l.strokes || !l.strokes.length || Number(l.inkW)) return;
+    const host = $('#sumPaper');
+    if (!host) return;
+    const pb = page.getBoundingClientRect(), sb = host.getBoundingClientRect();
+    if (!pb.width || !sb.width) return;
+    const dx = sb.left - pb.left, dy = sb.top - pb.top;
+    l.strokes.forEach(st => {
+      if (!st || !Array.isArray(st.p)) return;
+      for (let i = 0; i < st.p.length; i += 2){ st.p[i] -= dx; st.p[i + 1] -= dy; }
+    });
+    l.inkW = Math.round(sb.width);
+    touch(l); persist(true);
+  }
+
+  requestAnimationFrame(() => {
+    autosize(title); autosizeAll(paper);
+    migratePageInk();
+    paintInk(l);
+  });
 
   $('#backBtn', bar).addEventListener('click', () => go('list'));
   $('#menuBtn', bar).addEventListener('click', () => openLessonMenu(l));
