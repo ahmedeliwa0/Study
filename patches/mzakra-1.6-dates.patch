@@ -1,0 +1,215 @@
+--- /tmp/published.html	2026-12-17 01:25:20.300658503 +0200
++++ /downloads/index.html	2026-12-17 01:26:02.090341138 +0200
+@@ -244,6 +244,28 @@
+   background:var(--accent-soft); padding:4px 9px; border-radius:99px; white-space:nowrap}
+ .subj .bar{margin:10px 0 12px}
+ .subj-chaps{margin:0 -12px; border-top:1px solid #f0ebe0}
++.today-line{margin:10px 2px 0; padding:8px 12px; border-radius:12px; background:var(--accent-soft);
++  color:var(--accent-ink); font-size:.8rem; font-weight:800}
++.subj .row.due{background:#fdf6ea}
++.due-tag{flex:none; margin-top:6px; font-size:.64rem; font-weight:800; padding:3px 7px; border-radius:99px;
++  background:#fbe6c8; color:#8a5a12; white-space:nowrap}
++.due-tag.now{background:#dff0e6; color:#1f4a39}
++.date-chip{flex:none; margin-top:2px; height:28px; padding:0 8px; border-radius:9px; border:1px solid var(--line);
++  background:#fff; font-family:inherit; font-size:.72rem; font-weight:800; color:var(--ink-2); cursor:pointer}
++.date-chip.empty{color:#b3aa9a; border-style:dashed}
++.date-chip.due{background:#fdf0d8; border-color:#f0dcb4; color:#8a5a12}
++.cal-head{display:flex; align-items:center; gap:8px; margin:6px 0 10px}
++.cal-head b{flex:1; text-align:center; font-size:.95rem; font-weight:800}
++.cal-head .flip svg{transform:scaleX(-1)}
++.cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:4px}
++.cal-grid .wd{text-align:center; font-size:.68rem; font-weight:800; color:var(--muted); padding:4px 0}
++.cal-day{height:38px; border-radius:10px; border:0; background:#f7f2e8; font-family:inherit;
++  font-size:.85rem; font-weight:700; color:var(--ink); cursor:pointer}
++.cal-day.on{background:var(--accent); color:#fff}
++.cal-day.today{box-shadow:inset 0 0 0 2px var(--accent)}
++.cal-day.blank{background:transparent; pointer-events:none}
++.cal-actions{display:flex; gap:8px; margin-top:12px}
++.cal-actions .btn{flex:1}
+ 
+ .summary{
+   background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+@@ -3487,7 +3509,12 @@
+    ============================================================ */
+ function normalizeChapter(c){
+   c = c || {};
+-  return { id: c.id || uid(), name: typeof c.name === 'string' ? c.name : '', done: !!c.done };
++  return {
++    id: c.id || uid(),
++    name: typeof c.name === 'string' ? c.name : '',
++    done: !!c.done,
++    date: typeof c.date === 'string' ? c.date : ''
++  };
+ }
+ function normalizeSubject(s){
+   s = s || {};
+@@ -3507,6 +3534,38 @@
+ }
+ function scheduleTouch(){ state.scheduleUpdated = Date.now(); persist(); }
+ 
++/* الفصول اللي عليها دور (النهاردة أو فاتت) الأول، وبعدين اللي جاي، وبعدين اللي من غير تاريخ */
++function chaptersInOrder(s){
++  const today = todayISO();
++  const idx = s.chapters.map((c, i) => i);
++  return idx.sort((a, b) => {
++    const ca = s.chapters[a], cb = s.chapters[b];
++    const da = !!ca.date, db = !!cb.date;
++    if (da !== db) return da ? -1 : 1;
++    if (da && ca.date !== cb.date) return ca.date < cb.date ? -1 : 1;
++    return a - b;
++  }).map(i => s.chapters[i]);
++}
++function dueChaptersToday(){
++  const today = todayISO();
++  let n = 0;
++  state.schedule.forEach(s => s.chapters.forEach(c => { if (c.date === today && !c.done) n++; }));
++  return n;
++}
++function todayLineText(){
++  const n = dueChaptersToday();
++  if (!n) return 'مفيش فصول النهاردة';
++  if (n === 1) return 'النهاردة عندك فصل واحد';
++  if (n === 2) return 'النهاردة عندك فصلين';
++  if (n <= 10) return 'النهاردة عندك ' + n + ' فصول';
++  return 'النهاردة عندك ' + n + ' فصل';
++}
++function shortDate(iso){
++  const p = String(iso).split('-');
++  if (p.length !== 3) return '';
++  return Number(p[2]) + '/' + Number(p[1]);
++}
++
+ function tabsBar(active){
+   const wrap = el('div', { class: 'tabs' });
+   const seg = el('div', { class: 'seg' });
+@@ -3525,6 +3584,8 @@
+   const main = el('main', { class: 'screen' });
+   const wrap = el('div', { class: 'wrap' });
+   wrap.appendChild(tabsBar('schedule'));
++  const todayLine = el('div', { class: 'today-line', id: 'todayLine' });
++  wrap.appendChild(todayLine);
+   const list = el('div', { class: 'cards', id: 'subjCards' });
+   wrap.appendChild(list);
+   main.appendChild(wrap);
+@@ -3535,6 +3596,7 @@
+   app.appendChild(fab);
+ 
+   function paint(){
++    todayLine.textContent = todayLineText();
+     list.innerHTML = '';
+     if (!state.schedule.length){
+       const em = el('div', { class: 'empty' });
+@@ -3591,7 +3653,7 @@
+   if (p.total) card.appendChild(el('div', { class: 'bar' }, '<i style="width:' + p.pct + '%"></i>'));
+ 
+   const chaps = el('div', { class: 'subj-chaps' });
+-  s.chapters.forEach(c => chaps.appendChild(chapterRow(s, c, repaint)));
++  chaptersInOrder(s).forEach(c => chaps.appendChild(chapterRow(s, c, repaint)));
+ 
+   const add = el('button', { class: 'add-row', 'aria-label': 'فصل جديد' });
+   add.innerHTML = ICON.plus + '<span>فصل</span>';
+@@ -3612,15 +3674,29 @@
+ }
+ 
+ function chapterRow(s, c, repaint){
+-  const row = el('div', { class: 'row' + (c.done ? ' done' : '') });
++  const today = todayISO();
++  const isToday = c.date === today;
++  const isLate = !!c.date && c.date < today;
++  const row = el('div', { class: 'row' + (c.done ? ' done' : '') + (isLate || isToday ? ' due' : '') });
++
+   const chk = el('button', { class: 'check' + (c.done ? ' on' : ''), 'aria-label': 'خلص' }, ICON.check);
+   chk.addEventListener('click', () => { c.done = !c.done; scheduleTouch(); persist(); repaint(); });
++
+   const ta = el('textarea', { class: 'txt', rows: '1', placeholder: 'اسم الفصل' });
+   ta.value = c.name || '';
+   ta.addEventListener('input', () => { c.name = ta.value; autosize(ta); scheduleTouch(); });
+-  const del = el('button', { class: 'mini', 'aria-label': 'امسح الفصل' }, ICON.trash);
++
++  const dateBtn = el('button', {
++    class: 'date-chip' + (c.date ? '' : ' empty') + (isLate || isToday ? ' due' : ''),
++    type: 'button',
++    text: c.date ? shortDate(c.date) : 'تاريخ'
++  });
++  dateBtn.addEventListener('click', () => openDateSheet(c, repaint));
++
+   const acts = el('div', { class: 'acts' });
+-  acts.appendChild(del);
++  acts.appendChild(dateBtn);
++  if (isLate || isToday) acts.appendChild(el('span', { class: 'due-tag' + (isToday ? ' now' : ''), text: isToday ? 'النهاردة' : 'متأخر' }));
++  const del = el('button', { class: 'mini', 'aria-label': 'امسح الفصل' }, ICON.trash);
+   del.addEventListener('click', () => {
+     const i = s.chapters.indexOf(c);
+     if (i < 0) return;
+@@ -3628,11 +3704,71 @@
+     scheduleTouch(); persist(true); repaint();
+     toast('اتمسح الفصل', { label: 'تراجع', run: () => { s.chapters.splice(i, 0, c); scheduleTouch(); persist(true); repaint(); } });
+   });
++  acts.appendChild(del);
++
+   row.appendChild(chk); row.appendChild(ta); row.appendChild(acts);
+   requestAnimationFrame(() => autosize(ta));
+   return row;
+ }
+ 
++/* تقويم صغير لاختيار تاريخ الفصل */
++function openDateSheet(c, repaint){
++  openSheet((sheet, close) => {
++    sheet.appendChild(el('h4', { text: 'تاريخ الفصل' }));
++    const box = el('div', { class: 'cal' });
++    sheet.appendChild(box);
++    const start = c.date ? new Date(c.date + 'T00:00:00') : new Date();
++    let y = start.getFullYear(), m = start.getMonth();
++
++    function pick(iso){
++      c.date = iso;
++      scheduleTouch(); persist(true);
++      close();
++      repaint();
++    }
++
++    function paint(){
++      box.innerHTML = '';
++      const head = el('div', { class: 'cal-head' });
++      const prev = el('button', { class: 'mini', 'aria-label': 'الشهر اللي فات', type: 'button' }, ICON.back);
++      const next = el('button', { class: 'mini flip', 'aria-label': 'الشهر اللي جاي', type: 'button' }, ICON.back);
++      const label = el('b', { text: AR_MONTHS[m] + ' ' + y });
++      prev.addEventListener('click', () => { m--; if (m < 0){ m = 11; y--; } paint(); });
++      next.addEventListener('click', () => { m++; if (m > 11){ m = 0; y++; } paint(); });
++      head.appendChild(prev); head.appendChild(label); head.appendChild(next);
++      box.appendChild(head);
++
++      const grid = el('div', { class: 'cal-grid' });
++      ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'].forEach(w => grid.appendChild(el('span', { class: 'wd', text: w })));
++      const first = new Date(y, m, 1);
++      const offset = (first.getDay() + 1) % 7;      // الأسبوع بيبدأ السبت
++      for (let i = 0; i < offset; i++) grid.appendChild(el('span', { class: 'cal-day blank' }));
++      const days = new Date(y, m + 1, 0).getDate();
++      const today = todayISO();
++      for (let d = 1; d <= days; d++){
++        const iso = y + '-' + pad2(m + 1) + '-' + pad2(d);
++        const b = el('button', {
++          class: 'cal-day' + (iso === c.date ? ' on' : '') + (iso === today ? ' today' : ''),
++          type: 'button',
++          text: String(d)
++        });
++        b.addEventListener('click', () => pick(iso));
++        grid.appendChild(b);
++      }
++      box.appendChild(grid);
++
++      const actions = el('div', { class: 'cal-actions' });
++      const tBtn = el('button', { class: 'btn ghost', type: 'button', text: 'النهاردة' });
++      tBtn.addEventListener('click', () => pick(todayISO()));
++      const cBtn = el('button', { class: 'btn ghost', type: 'button', text: 'من غير تاريخ' });
++      cBtn.addEventListener('click', () => pick(''));
++      actions.appendChild(tBtn); actions.appendChild(cBtn);
++      box.appendChild(actions);
++    }
++    paint();
++  });
++}
++
+ </script>
+ </body>
+ </html>
