@@ -26,6 +26,7 @@ function boot(){
   applyPrefs();
   render();
   syncBoot();
+  driveBoot();
 
   window.addEventListener('resize', handleResize);
   window.addEventListener('orientationchange', () => setTimeout(handleResize, 250));

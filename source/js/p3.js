@@ -241,6 +241,7 @@ function renderLesson(app, l){
   }
 
   function paintAudio(){
+    window.__audioRepaint = paintAudio;
     audioBox.innerHTML = '';
     const head2 = el('div', { class: 'audio-head' });
     const recBtn = el('button', { class: 'btn rec', id: 'recBtn' });
@@ -253,15 +254,44 @@ function renderLesson(app, l){
     fileBtn.innerHTML = ICON.up + '<span>ملف صوتي</span>';
     fileBtn.addEventListener('click', () => addAudioFile(l, paintAudio));
     head2.appendChild(recBtn); head2.appendChild(fileBtn);
+
+    if (driveConfigured()){
+      const pending = driveLocalCount();
+      const dbtn = el('button', { class: 'btn ghost', id: 'audioDriveBtn' });
+      if (!driveLinked()) dbtn.innerHTML = ICON.cloud + '<span>اربط درايف</span>';
+      else if (pending) dbtn.innerHTML = ICON.cloud + '<span>ارفع (' + pending + ')</span>';
+      else dbtn.innerHTML = ICON.cloud + '<span>درايف</span>';
+      dbtn.addEventListener('click', () => {
+        if (!driveLinked()) driveConnect();
+        else if (driveLocalCount()) driveRunQueue(true);
+        else toast('كل التسجيلات اللي هنا على درايف');
+      });
+      head2.appendChild(dbtn);
+    }
     audioBox.appendChild(head2);
+
+    if (driveLinked() && driveNote.text && driveNote.kind !== 'ok'){
+      audioBox.appendChild(el('div', { class: 'audio-note ' + driveNote.kind, text: driveNote.text }));
+    }
 
     if (l.audio.length){
       const list = el('div', { class: 'recs' });
       l.audio.forEach(a => {
         const row = el('div', { class: 'rec' });
         const top = el('div', { class: 'rec-top' });
+        const onDrive = !!(a.drive && a.drive.id);
+        let badge = '';
+        if (onDrive) badge = '<i class="rec-badge ok">' + ICON.cloud + '<span>على درايف</span></i>';
+        else if (a.data){
+          const err = (a.up && a.up.err) || (driveNote.kind === 'offline' ? 'offline' : (driveNote.kind === 'auth' ? 'auth' : ''));
+          if (driveRunning) badge = '<i class="rec-badge busy">بيترفع…</i>';
+          else if (err === 'offline') badge = '<i class="rec-badge warn">هيترفع لما النت يرجع</i>';
+          else if (err === 'auth' || err === 'noconf') badge = '<i class="rec-badge warn">محتاج دخول جوجل</i>';
+          else if (err) badge = '<i class="rec-badge warn">لسه على الجهاز</i>';
+          else if (driveLinked()) badge = '<i class="rec-badge">مستني الرفع</i>';
+        }
         top.innerHTML = '<b>' + esc(a.name || 'تسجيل') + '</b>' +
-          '<small>' + (a.dur ? fmtDur(a.dur) + ' · ' : '') + esc(fmtWhen(a.at)) + '</small>';
+          '<small>' + (a.dur ? fmtDur(a.dur) + ' · ' : '') + esc(fmtWhen(a.at)) + '</small>' + badge;
         const del = el('button', { class: 'mini', 'aria-label': 'امسح التسجيل' }, ICON.trash);
         del.addEventListener('click', () => {
           const idx = l.audio.indexOf(a);
@@ -269,8 +299,28 @@ function renderLesson(app, l){
           toast('اتمسح التسجيل', { label: 'تراجع', run: () => { l.audio.splice(idx, 0, a); touch(l); persist(true); paintAudio(); } });
         });
         top.appendChild(del);
-        const au = el('audio', { controls: 'controls', preload: 'none', src: a.data });
-        row.appendChild(top); row.appendChild(au);
+        row.appendChild(top);
+
+        if (a.data){
+          row.appendChild(el('audio', { controls: 'controls', preload: 'none', src: a.data }));
+          if (a.up && a.up.err && driveLinked()){
+            const retry = el('button', { class: 'rec-retry', type: 'button', text: 'جرّب الرفع تاني' });
+            retry.addEventListener('click', () => { a.up = { tries: 0 }; driveRunQueue(true); });
+            row.appendChild(retry);
+          }
+        } else if (onDrive){
+          const au = el('audio', { preload: 'none' });
+          au.controls = 'controls';
+          au.style.display = 'none';
+          const playBtn = el('button', { class: 'rec-play', type: 'button' });
+          playBtn.innerHTML = ICON.play + '<span>شغّل من درايف</span>';
+          playBtn.addEventListener('click', async () => {
+            const ok = await drivePlay(a, au, playBtn);
+            if (ok){ au.style.display = ''; playBtn.style.display = 'none'; }
+          });
+          row.appendChild(playBtn);
+          row.appendChild(au);
+        }
         list.appendChild(row);
       });
       audioBox.appendChild(list);

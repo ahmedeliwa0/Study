@@ -424,3 +424,15 @@ body.is-drawing .dock{display:none}
 .link-box textarea{ width:100%; box-sizing:border-box; margin:6px 0 8px; padding:10px 12px; border-radius:12px;
   border:1px solid var(--line, #e3dccb); background:#fffdf7; font:inherit; font-size:12px; direction:ltr; }
 .link-box .btn{ width:100%; }
+
+/* ---------- درايف ---------- */
+.audio-note{margin-top:8px; font-size:.72rem; font-weight:700; color:var(--muted)}
+.audio-note.warn, .audio-note.auth, .audio-note.offline{color:#9a6a12}
+.rec-badge{display:inline-flex; align-items:center; gap:4px; font-style:normal; font-size:.66rem; font-weight:800; padding:2px 8px; border-radius:99px; border:1px solid var(--line); color:var(--muted); background:#f6f2e9; white-space:nowrap}
+.rec-badge svg{width:12px; height:12px}
+.rec-badge.ok{background:#eaf4ee; border-color:#cfe3d6; color:#2f6b53}
+.rec-badge.warn{background:#fdf3e0; border-color:#f0dcb4; color:#9a6a12}
+.rec-badge.busy{background:#eef1f6; border-color:#d8dfea; color:#3c5378}
+.rec-play{display:inline-flex; align-items:center; gap:6px; margin-top:2px; padding:6px 10px; border-radius:10px; border:1px solid var(--line); background:#fff; font-family:inherit; font-size:.75rem; font-weight:800; color:var(--ink-2); cursor:pointer}
+.rec-play svg{width:13px; height:13px}
+.rec-retry{margin-top:6px; background:none; border:0; padding:2px 0; font-family:inherit; font-size:.72rem; font-weight:800; color:#2f6b53; text-decoration:underline; cursor:pointer}

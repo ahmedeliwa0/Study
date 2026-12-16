@@ -246,6 +246,7 @@ async function startRec(l, repaint){
       else {
         l.audio.push({ id: uid(), name: 'تسجيل ' + (l.audio.length + 1), data: data, dur: dur, at: Date.now() });
         touch(l); persist(true);
+        if (driveLinked()) driveRunQueue(false);
       }
       repaint();
     };
@@ -280,6 +281,7 @@ function addAudioFile(l, repaint){
         at: Date.now()
       });
       touch(l); persist(true); repaint();
+      if (driveLinked()) driveRunQueue(false);
     };
     fr.readAsDataURL(f);
   });
@@ -433,6 +435,16 @@ function openSettings(){
     syncRow.addEventListener('click', () => { close(); openSyncSheet(); });
     sheet.appendChild(syncRow);
 
+    const driveRow = el('button', { class: 'list-row', id: 'driveRow' });
+    let dstat;
+    if (!driveConfigured()) dstat = 'لسه محتاج صلاحية من جوجل';
+    else if (!driveLinked()) dstat = 'مش متصل — التسجيلات بتفضل على الجهاز';
+    else if (driveLocalCount()) dstat = driveLocalCount() + ' تسجيل مستني الرفع';
+    else dstat = 'متصل — التسجيلات بتترفع لوحدها';
+    driveRow.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>جوجل درايف</b><small>' + esc(dstat) + '</small></span>';
+    driveRow.addEventListener('click', () => { close(); openDriveSheet(); });
+    sheet.appendChild(driveRow);
+
     const exp = el('button', { class: 'list-row' });
     exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف فيه كل دروسك — احفظه في أي حتة</small></span>';
     exp.addEventListener('click', () => {
@@ -467,7 +479,7 @@ function openSettings(){
     const mb = (used / 1048576);
     const about = el('div', { class: 'list-row' });
     about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b>' +
-      '<small>بياناتك على جهازك وبتتزامن · مستخدم ' + (mb < 0.1 ? Math.round(used / 1024) + ' كيلو' : mb.toFixed(1) + ' ميجا') + ' من حوالي ٥ ميجا</small></span>';
+      '<small>دروسك على جهازك وبتتزامن · مستخدم ' + (mb < 0.1 ? Math.round(used / 1024) + ' كيلو' : mb.toFixed(1) + ' ميجا') + ' من حوالي ٥ ميجا' + (driveLocalCount() ? ' · ' + driveLocalCount() + ' تسجيل لسه على الجهاز' : '') + '</small></span>';
 
     sheet.appendChild(exp); sheet.appendChild(imp); sheet.appendChild(file); sheet.appendChild(about);
 

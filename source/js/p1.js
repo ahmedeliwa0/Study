@@ -5,7 +5,7 @@
    ============================================================ */
 
 const KEY = 'mzakra.v1';
-const APP_VER = '1.3';
+const APP_VER = '1.5';
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const BG_LIST = [
   { id:'lines', name:'سطور' },
@@ -79,6 +79,7 @@ const ICON = {
   link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13.5a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1.6 1.6"/><path d="M14 10.5a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1.6-1.6"/></svg>',
   mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3M9 21h6"/></svg>',
   play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13l11-6.5z"/></svg>',
+  cloud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18.5h10.2a3.8 3.8 0 00.4-7.6A5.6 5.6 0 007 9.7a4.4 4.4 0 000 8.8z"/></svg>',
   text: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M5 6h14M12 6v13M9 19h6"/></svg>'
 };
 
@@ -96,6 +97,10 @@ function normalizeAudio(a){
   a.name = a.name || 'تسجيل صوتي';
   a.dur = a.dur || 0;
   a.at = a.at || Date.now();
+  // مفتاح ثابت للتسجيل: بيخلّي إعادة الرفع تستخدم نفس الملف على درايف بدل ما تعمل نسخة تانية
+  a.key = a.key || a.id;
+  if (a.drive && !a.drive.id) delete a.drive;
+  if (!a.data && !(a.drive && a.drive.id)) a.data = '';
   return a;
 }
 function normalizeHeading(h){
@@ -147,7 +152,7 @@ function normalizeLesson(l){
     l.headings = (Array.isArray(l.headings) ? l.headings : []).map(normalizeHeading);
     l.steps = (Array.isArray(l.steps) ? l.steps : []).map(s => ({ id: (s && s.id) || uid(), text: (s && s.text) || '', done: !!(s && s.done) }));
     l.summary = typeof l.summary === 'string' ? l.summary : '';
-    l.audio = (Array.isArray(l.audio) ? l.audio : []).filter(a => a && a.data).map(normalizeAudio);
+    l.audio = (Array.isArray(l.audio) ? l.audio : []).filter(a => a && (a.data || (a.drive && a.drive.id))).map(normalizeAudio);
   }
   // أي عنوان فرعي بيشاور على جزء مش موجود يبقى من غير جزء
   const ids = l.parts.map(p => p.id);

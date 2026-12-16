@@ -288,7 +288,7 @@ function openSyncSheet(){
     linkWrap.appendChild(go);
     sheet.appendChild(linkWrap);
 
-    sheet.appendChild(el('p', { class: 'note', text: 'الصوت بيتحفظ على الجهاز وفي النسخة الاحتياطية بس، مش بيتزامن.' }));
+    sheet.appendChild(el('p', { class: 'note', text: 'التسجيلات الصوتية بتترفع على Google Drive بتاعك، ومرجع الملف مش بيتزامن بين الأجهزة.' }));
   });
 }
 
