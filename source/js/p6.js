@@ -371,14 +371,26 @@ async function fbPatch(c, url, fields){
   return await r.json().catch(() => ({}));
 }
 
-async function fbReadIndex(c){
+async function fbReadMeta(c){
   const d = await fbGet(c, fbIdxUrl(c.uid));
-  const raw = d && d.fields && d.fields.ids && d.fields.ids.stringValue;
-  if (!raw) return [];
-  try { const a = JSON.parse(raw); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  const f = (d && d.fields) || {};
+  let ids = [];
+  try { ids = JSON.parse((f.ids && f.ids.stringValue) || '[]'); } catch (e) { ids = []; }
+  return {
+    ids: Array.isArray(ids) ? ids : [],
+    schedule: (f.schedule && f.schedule.stringValue) || '',
+    scheduleAt: Number((f.scheduleAt && f.scheduleAt.integerValue) || 0)
+  };
 }
-async function fbWriteIndex(c, entries){
-  return fbPatch(c, fbIdxUrl(c.uid), { ids: JSON.stringify(entries), updatedAt: Date.now() });
+async function fbReadIndex(c){ return (await fbReadMeta(c)).ids; }
+// نفس المستند فيه فهرس الدروس والجدول — عشان الجدول يتزامن من غير مسار جديد
+async function fbWriteMeta(c, entries, schedule, scheduleAt){
+  return fbPatch(c, fbIdxUrl(c.uid), {
+    ids: JSON.stringify(entries),
+    updatedAt: Date.now(),
+    schedule: schedule || '',
+    scheduleAt: scheduleAt || 0
+  });
 }
 
 /* اللي بيتبعت للسحابة: الدرس كله، والتسجيلات بمعلوماتها بس (مرجع درايف) — مش البايتات.
@@ -428,16 +440,31 @@ async function syncRun(){
   setSync('busy');
   try {
     let c = await fbAuth();
-    let idx;
-    try { idx = await fbReadIndex(c); }
+    let meta;
+    try { meta = await fbReadMeta(c); }
     catch (e){
       if (e.code !== 'auth') throw e;
       c = await fbAuth(true);
-      idx = await fbReadIndex(c);
+      meta = await fbReadMeta(c);
     }
     const imap = {};
-    idx.forEach(e => { if (e && e.id) imap[e.id] = { id: e.id, ts: +(e.ts || 0), del: !!e.del }; });
+    meta.ids.forEach(e => { if (e && e.id) imap[e.id] = { id: e.id, ts: +(e.ts || 0), del: !!e.del }; });
     let dirty = false, changed = false, skipped = 0;
+
+    // الجدول: الأحدث يكسب، زي الدروس
+    let schChanged = false, schDirty = false;
+    if (meta.schedule && meta.scheduleAt > (state.scheduleUpdated || 0)){
+      try {
+        const arr = JSON.parse(meta.schedule);
+        if (Array.isArray(arr)){
+          state.schedule = normalizeSchedule(arr);
+          state.scheduleUpdated = meta.scheduleAt;
+          schChanged = true;
+        }
+      } catch (e) {}
+    } else if ((state.scheduleUpdated || 0) > meta.scheduleAt){
+      schDirty = true;
+    }
 
     // السحب: السحابة هي الأصل. الدرس المفتوح دلوقتي مش بنلمسه عشان الكتابة ماتتقطعش.
     for (const id in imap){
@@ -484,14 +511,18 @@ async function syncRun(){
       dirty = true;
     }
 
-    if (dirty) await fbWriteIndex(c, Object.keys(imap).map(k => imap[k]));
+    if (dirty || schDirty){
+      await fbWriteMeta(c, Object.keys(imap).map(k => imap[k]),
+        schDirty ? JSON.stringify(state.schedule) : meta.schedule,
+        schDirty ? state.scheduleUpdated : meta.scheduleAt);
+    }
 
     syncWriting = true;
     state.sync.last = Date.now();
     state.sync.idx = imap;
     persist(true);
     syncWriting = false;
-    if (changed && route.name === 'list') render();
+    if ((changed || schChanged) && (route.name === 'list' || route.name === 'schedule')) render();
     setSync(skipped ? 'partial' : 'ok', skipped ? (skipped + ' درس أكبر من حد Firebase') : '');
   } catch (e){
     const code = (e && e.code) || 'err';

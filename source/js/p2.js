@@ -3,7 +3,21 @@
    ============================================================ */
 let searchQuery = '';
 
-function topbarList(){
+function topbarList(mode){
+  if (mode === 'schedule'){
+    const subs = state.schedule.length;
+    let sDone = 0, sTotal = 0;
+    state.schedule.forEach(s => { const p = subjProgress(s); sDone += p.done; sTotal += p.total; });
+    const bar = el('header', { class: 'topbar' });
+    bar.innerHTML =
+      '<div class="grow">' +
+        '<h1>مذاكرة <span class="saved-pill" id="savedPill">محفوظ</span></h1>' +
+        '<div class="sub">' + (subs ? (subs + (subs === 1 ? ' مادة' : ' مواد') + ' · ' + sDone + ' من ' + sTotal + ' فصول') : 'موادك وفصولها') + '</div>' +
+        '<button class="sync-chip" id="syncChip"><i></i><span>المزامنة</span></button>' +
+      '</div>' +
+      '<button class="icon-btn" id="gearBtn" aria-label="الإعدادات">' + ICON.gear + '</button>';
+    return bar;
+  }
   const total = state.lessons.length;
   let allDone = 0, allTotal = 0;
   state.lessons.forEach(l => { const p = progressOf(l); allDone += p.done; allTotal += p.total; });
@@ -48,6 +62,7 @@ function renderList(app){
 
   const main = el('main', { class: 'screen' });
   const wrap = el('div', { class: 'wrap' });
+  wrap.appendChild(tabsBar('list'));
 
   if (state.lessons.length){
     const search = el('div', { class: 'search' });

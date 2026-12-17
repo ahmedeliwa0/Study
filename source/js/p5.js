@@ -41,7 +41,7 @@ function boot(){
   window.addEventListener('popstate', () => {
     if (drawState.on && window.__closeDraw){ window.__closeDraw(); return; }
     if ($('#sumFull') && typeof window.__closeSumFull === 'function'){ window.__closeSumFull(); return; }
-    if (route.name === 'lesson'){
+    if (route.name === 'lesson' || route.name === 'schedule'){
       route = { name: 'list', id: null };
       render();
       window.scrollTo(0, 0);

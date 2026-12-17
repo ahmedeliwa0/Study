@@ -76,7 +76,24 @@ function renderLesson(app, l){
   dateChip.appendChild(dateInput);
   dateChip.addEventListener('click', () => { try { dateInput.showPicker && dateInput.showPicker(); } catch (e) {} });
   meta.appendChild(dateChip);
+  const subjInp = el('input', { class: 'chip-field', id: 'subjInput', placeholder: 'المادة' });
+  subjInp.value = l.subjectName || '';
+  subjInp.addEventListener('input', () => { l.subjectName = subjInp.value; touch(l); persist(); syncLinkedNames(l); });
+  const chapInp = el('input', { class: 'chip-field', id: 'chapInput', placeholder: 'الفصل' });
+  chapInp.value = l.chapterName || '';
+  chapInp.addEventListener('input', () => { l.chapterName = chapInp.value; touch(l); persist(); syncLinkedNames(l); });
   head.appendChild(meta);
+  // اسم المادة والفصل في سطر لوحدهم عشان يبقى فيه مساحة للكتابة
+  const meta2 = el('div', { class: 'meta-row' });
+  const subjWrap = el('label', { class: 'les-field' });
+  subjWrap.appendChild(el('span', { text: 'المادة' }));
+  subjWrap.appendChild(subjInp);
+  const chapWrap = el('label', { class: 'les-field' });
+  chapWrap.appendChild(el('span', { text: 'الفصل' }));
+  chapWrap.appendChild(chapInp);
+  meta2.appendChild(subjWrap);
+  meta2.appendChild(chapWrap);
+  head.appendChild(meta2);
   paper.appendChild(head);
 
   /* ---- المصادر ---- */

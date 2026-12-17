@@ -90,7 +90,7 @@ let route = { name: 'list', id: null };
 let saveTimer = null;
 
 function blankState(){
-  return { v: 4, prefs: { bg: 'lines', fs: 1 }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0, idx: {} } };
+  return { v: 4, prefs: { bg: 'lines', fs: 1 }, lessons: [], schedule: [], scheduleUpdated: 0, tombs: {}, big: {}, sync: { on: true, last: 0, idx: {} } };
 }
 function normalizeAudio(a){
   a = a || {};
@@ -120,6 +120,10 @@ function normalizeLesson(l){
   l.date = l.date || todayISO();
   l.sources = Array.isArray(l.sources) ? l.sources.map(x => ({ id: (x && x.id) || uid(), text: (x && x.text) || '' })) : [];
   l.strokes = Array.isArray(l.strokes) ? l.strokes : [];
+  l.subjectId = typeof l.subjectId === 'string' ? l.subjectId : '';
+  l.subjectName = typeof l.subjectName === 'string' ? l.subjectName : '';
+  l.chapterId = typeof l.chapterId === 'string' ? l.chapterId : '';
+  l.chapterName = typeof l.chapterName === 'string' ? l.chapterName : '';
   l.created = l.created || Date.now();
   l.updated = l.updated || l.created;
 
@@ -172,6 +176,8 @@ function loadState(){
     s.lessons = Array.isArray(s.lessons) ? s.lessons.map(normalizeLesson) : [];
     s.tombs = (s.tombs && typeof s.tombs === 'object') ? s.tombs : {};
     s.big = (s.big && typeof s.big === 'object') ? s.big : {};
+    s.schedule = normalizeSchedule(s.schedule);
+    s.scheduleUpdated = Number(s.scheduleUpdated) || 0;
     s.sync = Object.assign({ on: true, last: 0, idx: {} }, s.sync || {});
     if (!s.sync.idx || typeof s.sync.idx !== 'object') s.sync.idx = {};
     s.__migrated = s.v !== 4;
@@ -199,7 +205,11 @@ function flashSaved(){
   flashSaved._t = setTimeout(() => p.classList.remove('on'), 1100);
 }
 function lessonById(id){ return state.lessons.find(l => l.id === id) || null; }
-function touch(l){ l.updated = Date.now(); }
+function touch(l){
+  l.updated = Date.now();
+  // الدرس والفصل مربوطين: أي تعديل في الدرس بيوصل للفصل على طول
+  if (typeof syncChapterFromLesson === 'function') syncChapterFromLesson(l);
+}
 
 function progressOf(l){
   const total = (l.headings ? l.headings.length : 0) + (l.steps ? l.steps.length : 0);
@@ -261,6 +271,8 @@ function render(){
     const l = lessonById(route.id);
     if (!l) { route = { name: 'list', id: null }; return render(); }
     renderLesson(app, l);
+  } else if (route.name === 'schedule'){
+    renderSchedule(app);
   } else {
     renderList(app);
   }
