@@ -448,9 +448,9 @@ await B.shot('3-offline-list');
 
 await B.online(true);
 await B.ev("window.dispatchEvent(new Event('online'))");
-await B.poll("syncPendingCount() === 0", 25000);
+await B.poll("syncState.kind === 'ok' && syncPendingCount() === 0", 25000);
 check('أول ما النت رجع: اللي مستني اترفع لوحده', liveLessons('fb-google-a').sort().join(',') === 'L2,L3,L4,L5,L6', liveLessons('fb-google-a'));
-check('ومفيش حاجة مستنية', (await B.ev("syncPendingCount()")) === 0, await B.ev("syncPendingCount()"));
+check('ومفيش حاجة مستنية', (await B.ev("syncState.kind === 'ok' && syncPendingCount() === 0")) === true, await B.ev("JSON.stringify({idx:state.sync.idx, lessons:state.lessons.map(l=>[l.id,l.updated]), tombs:state.tombs, state:syncState.kind})"));
 
 /* ================================ ٤) الخروج والحساب التاني ================================ */
 console.log('\n4) الخروج من الحساب والدخول بحساب تاني');
