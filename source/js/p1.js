@@ -5,7 +5,7 @@
    ============================================================ */
 
 const KEY = 'mzakra.v1';
-const APP_VER = '1.5';
+const APP_VER = '1.6';
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const BG_LIST = [
   { id:'lines', name:'سطور' },
@@ -15,6 +15,8 @@ const BG_LIST = [
   { id:'cream', name:'ورق مصفر' }
 ];
 const INK_COLORS = ['#1d1d1f','#c0392b','#1f5fa8','#2f6b53','#8e44ad','#e08a00'];
+// نفس الألوان بدرجات فاتحة للوضع الغامق: الرسم القديم بيتحوّل للون المقابل له
+const INK_COLORS_DARK = ['#f2efe6','#ff7b72','#7fb2ff','#5ad19a','#c8a2ff','#ffc65c'];
 
 /* ---------- helpers ---------- */
 const $  = (sel, root) => (root || document).querySelector(sel);
@@ -89,7 +91,7 @@ let route = { name: 'list', id: null };
 let saveTimer = null;
 
 function blankState(){
-  return { v: 4, prefs: { bg: 'lines', fs: 1 }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0 } };
+  return { v: 4, prefs: { bg: 'lines', fs: 1, theme: 'light' }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0 } };
 }
 function normalizeAudio(a){
   a = a || {};
@@ -235,9 +237,32 @@ function toast(msg, action){
 }
 
 /* ---------- theme ---------- */
+function themeNow(){ return (state && state.prefs && state.prefs.theme) === 'dark' ? 'dark' : 'light'; }
+function applyTheme(){
+  const t = themeNow();
+  document.documentElement.setAttribute('data-theme', t);
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', t === 'dark' ? '#14140f' : '#f7f2e8');
+}
+function setTheme(t){
+  state.prefs.theme = (t === 'dark') ? 'dark' : 'light';
+  persist(true);
+  applyPrefs();
+  if (route.name === 'lesson'){
+    const l = lessonById(route.id);
+    if (l) setTimeout(() => paintInk(l), 40);
+  }
+}
+function inkPalette(){ return themeNow() === 'dark' ? INK_COLORS_DARK : INK_COLORS; }
+function inkFor(c){
+  if (themeNow() !== 'dark') return c;
+  const i = INK_COLORS.indexOf(String(c || '').toLowerCase());
+  return i >= 0 ? INK_COLORS_DARK[i] : c;
+}
 function applyPrefs(){
   document.documentElement.style.setProperty('--fs', (17 * state.prefs.fs) + 'px');
   document.documentElement.style.setProperty('--lh', Math.round(28 * state.prefs.fs) + 'px');
+  applyTheme();
 }
 
 /* ---------- routing ---------- */

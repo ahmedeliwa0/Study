@@ -10,6 +10,18 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="app.css">
+<script>
+/* الثيم قبل أول رسم: مفيش وميض فاتح لو الجهاز متحفظ عليه الغامق */
+try{
+  var st = JSON.parse(localStorage.getItem('mzakra.v1') || '{}');
+  var th = (st && st.prefs && st.prefs.theme) === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', th);
+  if (th === 'dark'){
+    var mt = document.querySelector('meta[name="theme-color"]');
+    if (mt) mt.setAttribute('content', '#14140f');
+  }
+}catch(e){}
+</script>
 </head>
 <body>
 <div id="app"></div>

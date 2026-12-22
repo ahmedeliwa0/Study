@@ -5,7 +5,7 @@
    ============================================================ */
 
 const KEY = 'mzakra.v1';
-const APP_VER = '1.5';
+const APP_VER = '1.6';
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const BG_LIST = [
   { id:'lines', name:'سطور' },
@@ -15,6 +15,8 @@ const BG_LIST = [
   { id:'cream', name:'ورق مصفر' }
 ];
 const INK_COLORS = ['#1d1d1f','#c0392b','#1f5fa8','#2f6b53','#8e44ad','#e08a00'];
+// نفس الألوان بدرجات فاتحة للوضع الغامق: الرسم القديم بيتحوّل للون المقابل له
+const INK_COLORS_DARK = ['#f2efe6','#ff7b72','#7fb2ff','#5ad19a','#c8a2ff','#ffc65c'];
 
 /* ---------- helpers ---------- */
 const $  = (sel, root) => (root || document).querySelector(sel);
@@ -89,7 +91,7 @@ let route = { name: 'list', id: null };
 let saveTimer = null;
 
 function blankState(){
-  return { v: 4, prefs: { bg: 'lines', fs: 1 }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0 } };
+  return { v: 4, prefs: { bg: 'lines', fs: 1, theme: 'light' }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0 } };
 }
 function normalizeAudio(a){
   a = a || {};
@@ -235,9 +237,32 @@ function toast(msg, action){
 }
 
 /* ---------- theme ---------- */
+function themeNow(){ return (state && state.prefs && state.prefs.theme) === 'dark' ? 'dark' : 'light'; }
+function applyTheme(){
+  const t = themeNow();
+  document.documentElement.setAttribute('data-theme', t);
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.setAttribute('content', t === 'dark' ? '#14140f' : '#f7f2e8');
+}
+function setTheme(t){
+  state.prefs.theme = (t === 'dark') ? 'dark' : 'light';
+  persist(true);
+  applyPrefs();
+  if (route.name === 'lesson'){
+    const l = lessonById(route.id);
+    if (l) setTimeout(() => paintInk(l), 40);
+  }
+}
+function inkPalette(){ return themeNow() === 'dark' ? INK_COLORS_DARK : INK_COLORS; }
+function inkFor(c){
+  if (themeNow() !== 'dark') return c;
+  const i = INK_COLORS.indexOf(String(c || '').toLowerCase());
+  return i >= 0 ? INK_COLORS_DARK[i] : c;
+}
 function applyPrefs(){
   document.documentElement.style.setProperty('--fs', (17 * state.prefs.fs) + 'px');
   document.documentElement.style.setProperty('--lh', Math.round(28 * state.prefs.fs) + 'px');
+  applyTheme();
 }
 
 /* ---------- routing ---------- */
@@ -942,7 +967,7 @@ function stepRow(l, s, i, repaint){
 /* ============================================================
    الرسم على الصفحة
    ============================================================ */
-const drawState = { on: false, color: INK_COLORS[0], size: 3, erasing: false, lesson: null };
+const drawState = { on: false, color: inkPalette()[0], size: 3, erasing: false, lesson: null };
 
 function ensureInk(l){
   const page = $('#page');
@@ -979,12 +1004,12 @@ function paintStroke(ctx, s){
   if (s.p.length === 2){
     ctx.beginPath();
     ctx.arc(s.p[0], s.p[1], Math.max(s.w / 2, 0.6), 0, Math.PI * 2);
-    ctx.fillStyle = s.c;
+    ctx.fillStyle = inkFor(s.c);
     ctx.fill();
     return;
   }
   ctx.beginPath();
-  ctx.strokeStyle = s.c;
+  ctx.strokeStyle = inkFor(s.c);
   ctx.lineWidth = s.w;
   ctx.moveTo(s.p[0], s.p[1]);
   for (let i = 2; i < s.p.length; i += 2) ctx.lineTo(s.p[i], s.p[i + 1]);
@@ -1016,7 +1041,7 @@ function openDraw(l){
 
   const tools = el('div', { class: 'draw-tools', id: 'drawTools' });
   const sw = el('div', { class: 'sw' });
-  INK_COLORS.forEach((col, i) => {
+  inkPalette().forEach((col, i) => {
     const b = el('button', { class: 'swatch' + (i === 0 ? ' on' : ''), 'data-c': col });
     b.style.background = col;
     b.addEventListener('click', () => {
@@ -1370,6 +1395,19 @@ function openSettings(){
     sheet.appendChild(el('h4', { text: 'الإعدادات' }));
     sheet.appendChild(el('p', { class: 'note', text: 'النسخ الاحتياطي وبياناتك' }));
     sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'دروسك محفوظة جوه المتصفح اللي فاتح منه الملف. لو مسحت بيانات المتصفح هتروح، فخد نسخة احتياطية من وقت للتاني.' }));
+
+    sheet.appendChild(el('h4', { text: 'المظهر', style: 'margin-top:14px' }));
+    const themeSeg = el('div', { class: 'seg' });
+    [['فاتح', 'light'], ['غامق', 'dark']].forEach(([name, val]) => {
+      const b = el('button', { class: themeNow() === val ? 'on' : '', text: name });
+      b.addEventListener('click', () => {
+        setTheme(val);
+        $$('button', themeSeg).forEach(x => x.classList.remove('on'));
+        b.classList.add('on');
+      });
+      themeSeg.appendChild(b);
+    });
+    sheet.appendChild(themeSeg);
 
     const syncRow = el('button', { class: 'list-row' });
     syncRow.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>المزامنة</b><small>' + esc(syncLabel()) + (state.sync.last ? ' · ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';

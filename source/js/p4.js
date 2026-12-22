@@ -1,7 +1,7 @@
 /* ============================================================
    الرسم على الصفحة
    ============================================================ */
-const drawState = { on: false, color: INK_COLORS[0], size: 3, erasing: false, lesson: null };
+const drawState = { on: false, color: inkPalette()[0], size: 3, erasing: false, lesson: null };
 
 function ensureInk(l){
   const page = $('#page');
@@ -38,12 +38,12 @@ function paintStroke(ctx, s){
   if (s.p.length === 2){
     ctx.beginPath();
     ctx.arc(s.p[0], s.p[1], Math.max(s.w / 2, 0.6), 0, Math.PI * 2);
-    ctx.fillStyle = s.c;
+    ctx.fillStyle = inkFor(s.c);
     ctx.fill();
     return;
   }
   ctx.beginPath();
-  ctx.strokeStyle = s.c;
+  ctx.strokeStyle = inkFor(s.c);
   ctx.lineWidth = s.w;
   ctx.moveTo(s.p[0], s.p[1]);
   for (let i = 2; i < s.p.length; i += 2) ctx.lineTo(s.p[i], s.p[i + 1]);
@@ -75,7 +75,7 @@ function openDraw(l){
 
   const tools = el('div', { class: 'draw-tools', id: 'drawTools' });
   const sw = el('div', { class: 'sw' });
-  INK_COLORS.forEach((col, i) => {
+  inkPalette().forEach((col, i) => {
     const b = el('button', { class: 'swatch' + (i === 0 ? ' on' : ''), 'data-c': col });
     b.style.background = col;
     b.addEventListener('click', () => {
@@ -429,6 +429,19 @@ function openSettings(){
     sheet.appendChild(el('h4', { text: 'الإعدادات' }));
     sheet.appendChild(el('p', { class: 'note', text: 'النسخ الاحتياطي وبياناتك' }));
     sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'دروسك محفوظة جوه المتصفح اللي فاتح منه الملف. لو مسحت بيانات المتصفح هتروح، فخد نسخة احتياطية من وقت للتاني.' }));
+
+    sheet.appendChild(el('h4', { text: 'المظهر', style: 'margin-top:14px' }));
+    const themeSeg = el('div', { class: 'seg' });
+    [['فاتح', 'light'], ['غامق', 'dark']].forEach(([name, val]) => {
+      const b = el('button', { class: themeNow() === val ? 'on' : '', text: name });
+      b.addEventListener('click', () => {
+        setTheme(val);
+        $$('button', themeSeg).forEach(x => x.classList.remove('on'));
+        b.classList.add('on');
+      });
+      themeSeg.appendChild(b);
+    });
+    sheet.appendChild(themeSeg);
 
     const syncRow = el('button', { class: 'list-row' });
     syncRow.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>المزامنة</b><small>' + esc(syncLabel()) + (state.sync.last ? ' · ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';
