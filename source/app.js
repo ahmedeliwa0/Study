@@ -5,7 +5,7 @@
    ============================================================ */
 
 const KEY = 'mzakra.v1';
-const APP_VER = '1.6';
+const APP_VER = '1.6.3';
 const AR_MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const BG_LIST = [
   { id:'lines', name:'سطور' },
@@ -71,6 +71,7 @@ const ICON = {
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 11-4 0v-.1A1.6 1.6 0 008 19.4a1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H2a2 2 0 110-4h.1A1.6 1.6 0 004.6 8a1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V2a2 2 0 114 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H22a2 2 0 110 4h-.1a1.6 1.6 0 00-1.5 1z"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="12" cy="19" r="1.9"/></svg>',
   close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H5v4M15 4h4v4M15 20h4v-4M9 20H5v-4"/></svg>',
   undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h9a5 5 0 010 10H8"/><path d="M8 6l-4 4 4 4"/></svg>',
   redo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10h-9a5 5 0 000 10h5"/><path d="M16 6l4 4-4 4"/></svg>',
   eraser: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 15.5l7-7a2.2 2.2 0 013.1 0l3.9 3.9a2.2 2.2 0 010 3.1L15 19H8.5l-4-4z"/><path d="M9 19l7.5-7.5"/></svg>',
@@ -91,7 +92,7 @@ let route = { name: 'list', id: null };
 let saveTimer = null;
 
 function blankState(){
-  return { v: 4, prefs: { bg: 'lines', fs: 1, theme: 'light' }, lessons: [], tombs: {}, big: {}, sync: { on: true, last: 0 } };
+  return { v: 4, prefs: { bg: 'lines', fs: 1, theme: 'light' }, lessons: [], schedule: [], scheduleUpdated: 0, tombs: {}, big: {}, sync: { on: true, last: 0, idx: {} } };
 }
 function normalizeAudio(a){
   a = a || {};
@@ -121,6 +122,10 @@ function normalizeLesson(l){
   l.date = l.date || todayISO();
   l.sources = Array.isArray(l.sources) ? l.sources.map(x => ({ id: (x && x.id) || uid(), text: (x && x.text) || '' })) : [];
   l.strokes = Array.isArray(l.strokes) ? l.strokes : [];
+  l.subjectId = typeof l.subjectId === 'string' ? l.subjectId : '';
+  l.subjectName = typeof l.subjectName === 'string' ? l.subjectName : '';
+  l.chapterId = typeof l.chapterId === 'string' ? l.chapterId : '';
+  l.chapterName = typeof l.chapterName === 'string' ? l.chapterName : '';
   l.created = l.created || Date.now();
   l.updated = l.updated || l.created;
 
@@ -173,7 +178,10 @@ function loadState(){
     s.lessons = Array.isArray(s.lessons) ? s.lessons.map(normalizeLesson) : [];
     s.tombs = (s.tombs && typeof s.tombs === 'object') ? s.tombs : {};
     s.big = (s.big && typeof s.big === 'object') ? s.big : {};
-    s.sync = Object.assign({ on: true, last: 0 }, s.sync || {});
+    s.schedule = normalizeSchedule(s.schedule);
+    s.scheduleUpdated = Number(s.scheduleUpdated) || 0;
+    s.sync = Object.assign({ on: true, last: 0, idx: {} }, s.sync || {});
+    if (!s.sync.idx || typeof s.sync.idx !== 'object') s.sync.idx = {};
     s.__migrated = s.v !== 4;
     s.lessons.forEach(l => { delete l.__migrated; });
     s.v = 4;
@@ -199,7 +207,11 @@ function flashSaved(){
   flashSaved._t = setTimeout(() => p.classList.remove('on'), 1100);
 }
 function lessonById(id){ return state.lessons.find(l => l.id === id) || null; }
-function touch(l){ l.updated = Date.now(); }
+function touch(l){
+  l.updated = Date.now();
+  // الدرس والفصل مربوطين: أي تعديل في الدرس بيوصل للفصل على طول
+  if (typeof syncChapterFromLesson === 'function') syncChapterFromLesson(l);
+}
 
 function progressOf(l){
   const total = (l.headings ? l.headings.length : 0) + (l.steps ? l.steps.length : 0);
@@ -274,12 +286,18 @@ function go(name, id){
   window.scrollTo(0, 0);
 }
 function render(){
+  // أي وضع مفتوح بيتقفل قبل ما الشاشة تتبني من جديد:
+  // الرسم (شريط الأقلام) والملخص ملء الشاشة — عشان ما يفضلوش عايمين فوق شاشة تانية
+  if (drawState.on && typeof window.__closeDraw === 'function') window.__closeDraw();
+  if (typeof window.__closeSumFull === 'function') window.__closeSumFull(true);
   const app = $('#app');
   app.innerHTML = '';
   if (route.name === 'lesson'){
     const l = lessonById(route.id);
     if (!l) { route = { name: 'list', id: null }; return render(); }
     renderLesson(app, l);
+  } else if (route.name === 'schedule'){
+    renderSchedule(app);
   } else {
     renderList(app);
   }
@@ -290,7 +308,21 @@ function render(){
    ============================================================ */
 let searchQuery = '';
 
-function topbarList(){
+function topbarList(mode){
+  if (mode === 'schedule'){
+    const subs = state.schedule.length;
+    let sDone = 0, sTotal = 0;
+    state.schedule.forEach(s => { const p = subjProgress(s); sDone += p.done; sTotal += p.total; });
+    const bar = el('header', { class: 'topbar' });
+    bar.innerHTML =
+      '<div class="grow">' +
+        '<h1>مذاكرة <span class="saved-pill" id="savedPill">محفوظ</span></h1>' +
+        '<div class="sub">' + (subs ? (subs + (subs === 1 ? ' مادة' : ' مواد') + ' · ' + sDone + ' من ' + sTotal + ' فصول') : 'موادك وفصولها') + '</div>' +
+        '<button class="sync-chip" id="syncChip"><i></i><span>المزامنة</span></button>' +
+      '</div>' +
+      '<button class="icon-btn" id="gearBtn" aria-label="الإعدادات">' + ICON.gear + '</button>';
+    return bar;
+  }
   const total = state.lessons.length;
   let allDone = 0, allTotal = 0;
   state.lessons.forEach(l => { const p = progressOf(l); allDone += p.done; allTotal += p.total; });
@@ -335,6 +367,7 @@ function renderList(app){
 
   const main = el('main', { class: 'screen' });
   const wrap = el('div', { class: 'wrap' });
+  wrap.appendChild(tabsBar('list'));
 
   if (state.lessons.length){
     const search = el('div', { class: 'search' });
@@ -369,7 +402,7 @@ function renderList(app){
       em.innerHTML =
         '<div class="art">' + ICON.book + '</div>' +
         '<h3>ابدأ أول درس</h3>' +
-        '<p>عنوان الدرس وتاريخه، العناوين الرئيسية والفرعية، الخطوات اللي هتمشي عليها، والملخص في الآخر. كله محفوظ ويرجعلك في أي وقت.</p>' +
+        '<p>عنوان، خطوات، وملخص — في درس واحد.</p>' +
         '<div class="cta"><button class="btn primary" id="newFirst">' + ICON.plus + ' درس جديد</button>' +
         '<button class="btn ghost" id="demoBtn">شوف مثال</button></div>';
       cards.appendChild(em);
@@ -471,6 +504,17 @@ function blockHead(iconSvg, title, countId, extra){
   return head;
 }
 
+function sumWords(l){
+  return l.summary && l.summary.trim() ? (l.summary.trim().split(/\s+/).length + ' كلمة') : '';
+}
+function paintSumCount(l){
+  const t = sumWords(l);
+  const a = $('#sumCount');
+  const b = $('#sumFullCount');
+  if (a) a.textContent = t;
+  if (b) b.textContent = t;
+}
+
 function renderLesson(app, l){
   if (route.partFilter && !l.parts.some(p => p.id === route.partFilter)) route.partFilter = null;
   const filter = route.partFilter || null;
@@ -517,7 +561,24 @@ function renderLesson(app, l){
   dateChip.appendChild(dateInput);
   dateChip.addEventListener('click', () => { try { dateInput.showPicker && dateInput.showPicker(); } catch (e) {} });
   meta.appendChild(dateChip);
+  const subjInp = el('input', { class: 'chip-field', id: 'subjInput', placeholder: 'المادة' });
+  subjInp.value = l.subjectName || '';
+  subjInp.addEventListener('input', () => { l.subjectName = subjInp.value; touch(l); persist(); syncLinkedNames(l); });
+  const chapInp = el('input', { class: 'chip-field', id: 'chapInput', placeholder: 'الفصل' });
+  chapInp.value = l.chapterName || '';
+  chapInp.addEventListener('input', () => { l.chapterName = chapInp.value; touch(l); persist(); syncLinkedNames(l); });
   head.appendChild(meta);
+  // اسم المادة والفصل في سطر لوحدهم عشان يبقى فيه مساحة للكتابة
+  const meta2 = el('div', { class: 'meta-row' });
+  const subjWrap = el('label', { class: 'les-field' });
+  subjWrap.appendChild(el('span', { text: 'المادة' }));
+  subjWrap.appendChild(subjInp);
+  const chapWrap = el('label', { class: 'les-field' });
+  chapWrap.appendChild(el('span', { text: 'الفصل' }));
+  chapWrap.appendChild(chapInp);
+  meta2.appendChild(subjWrap);
+  meta2.appendChild(chapWrap);
+  head.appendChild(meta2);
   paper.appendChild(head);
 
   /* ---- المصادر ---- */
@@ -543,14 +604,19 @@ function renderLesson(app, l){
 
   /* ---- الملخص + الصوت ---- */
   const sumBlock = el('section', { class: 'block', id: 'sumBlock' });
-  sumBlock.appendChild(blockHead(ICON.note, 'الملخص', 'sumCount'));
+  const sumHead = blockHead(ICON.note, 'الملخص', 'sumCount');
+  const sumExpand = el('button', { class: 'mini', id: 'sumExpand', 'aria-label': 'الملخص ملء الشاشة', title: 'ملء الشاشة' }, ICON.expand);
+  sumExpand.addEventListener('click', () => openSumFull(l));
+  sumHead.insertBefore(sumExpand, $('#sumCount', sumHead));
+  sumBlock.appendChild(sumHead);
   const sumWrap = el('div', { class: 'summary bg-' + state.prefs.bg, id: 'sumPaper' });
   const sum = el('textarea', { id: 'summaryInput', placeholder: 'الملخص' });
   sum.value = l.summary;
   sum.addEventListener('input', () => {
     l.summary = sum.value; touch(l); persist();
     autosize(sum);
-    $('#sumCount').textContent = l.summary.trim() ? (l.summary.trim().split(/\s+/).length + ' كلمة') : '';
+    paintSumCount(l);
+    if (typeof scheduleInk === 'function') scheduleInk();
   });
   sumWrap.appendChild(sum);
   sumBlock.appendChild(sumWrap);
@@ -565,6 +631,7 @@ function renderLesson(app, l){
   main.appendChild(page);
   app.appendChild(main);
 
+
   /* ---- الشريط السفلي ---- */
   const dock = el('div', { class: 'dock' });
   const drawBtn = el('button', { class: 'btn', id: 'drawBtn' });
@@ -575,10 +642,7 @@ function renderLesson(app, l){
   bgBtn.addEventListener('click', () => openBackgroundSheet(l));
   const sumBtn = el('button', { class: 'btn', id: 'sumBtn' });
   sumBtn.innerHTML = ICON.note + '<span>الملخص</span>';
-  sumBtn.addEventListener('click', () => {
-    sumBlock.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setTimeout(() => sum.focus(), 320);
-  });
+  sumBtn.addEventListener('click', () => openSumFull(l));
   dock.appendChild(drawBtn); dock.appendChild(bgBtn); dock.appendChild(sumBtn);
   app.appendChild(dock);
 
@@ -706,25 +770,8 @@ function renderLesson(app, l){
     fileBtn.innerHTML = ICON.up + '<span>ملف صوتي</span>';
     fileBtn.addEventListener('click', () => addAudioFile(l, paintAudio));
     head2.appendChild(recBtn); head2.appendChild(fileBtn);
-
-    if (driveConfigured()){
-      const pending = driveLocalCount();
-      const dbtn = el('button', { class: 'btn ghost', id: 'audioDriveBtn' });
-      if (!driveLinked()) dbtn.innerHTML = ICON.cloud + '<span>اربط درايف</span>';
-      else if (pending) dbtn.innerHTML = ICON.cloud + '<span>ارفع (' + pending + ')</span>';
-      else dbtn.innerHTML = ICON.cloud + '<span>درايف</span>';
-      dbtn.addEventListener('click', () => {
-        if (!driveLinked()) driveConnect();
-        else if (driveLocalCount()) driveRunQueue(true);
-        else toast('كل التسجيلات اللي هنا على درايف');
-      });
-      head2.appendChild(dbtn);
-    }
     audioBox.appendChild(head2);
-
-    if (driveLinked() && driveNote.text && driveNote.kind !== 'ok'){
-      audioBox.appendChild(el('div', { class: 'audio-note ' + driveNote.kind, text: driveNote.text }));
-    }
+    // إدارة درايف مكانها الإعدادات (شاشة «جوجل درايف»)؛ هنا بنورّي حالة كل تسجيل بس
 
     if (l.audio.length){
       const list = el('div', { class: 'recs' });
@@ -786,7 +833,32 @@ function renderLesson(app, l){
   paintAudio();
   refreshCounts();
   autosize(sum);
-  requestAnimationFrame(() => { autosize(title); autosizeAll(paper); });
+  /* ---- ترحيل رسم 1.5 ----
+     الرسم في 1.5 كان بيتحفظ بإحداثيات الصفحة كلها (ومفيش inkW)، والرسم في 1.4+
+     بإحداثيات ورقة الملخص (ومعاه inkW). فمرة واحدة بنزحزح الرسومات القديمة
+     مسافة الورقة جوه الصفحة: اللي كان فوق الملخص يقعد مكانه بالظبط، واللي كان
+     برة الورقة يفضل مخزّن زي ما هو بس مش بيبان (الورقة بتقصه).
+     لازم بعد ما الصفحة تترسم كلها (العناوين والخطوات والملخص) عشان مكان الورقة يبقى نهائي. */
+  function migratePageInk(){
+    if (!l.strokes || !l.strokes.length || Number(l.inkW)) return;
+    const host = $('#sumPaper');
+    if (!host) return;
+    const pb = page.getBoundingClientRect(), sb = host.getBoundingClientRect();
+    if (!pb.width || !sb.width) return;
+    const dx = sb.left - pb.left, dy = sb.top - pb.top;
+    l.strokes.forEach(st => {
+      if (!st || !Array.isArray(st.p)) return;
+      for (let i = 0; i < st.p.length; i += 2){ st.p[i] -= dx; st.p[i + 1] -= dy; }
+    });
+    l.inkW = Math.round(sb.width);
+    touch(l); persist(true);
+  }
+
+  requestAnimationFrame(() => {
+    autosize(title); autosizeAll(paper);
+    migratePageInk();
+    paintInk(l);
+  });
 
   $('#backBtn', bar).addEventListener('click', () => go('list'));
   $('#menuBtn', bar).addEventListener('click', () => openLessonMenu(l));
@@ -965,61 +1037,77 @@ function stepRow(l, s, i, repaint){
   return row;
 }
 /* ============================================================
-   الرسم على الصفحة
+   الرسم جوه الملخص
    ============================================================ */
 const drawState = { on: false, color: inkPalette()[0], size: 3, erasing: false, lesson: null };
 
+function inkHost(){ return $('#sumPaper'); }
+
 function ensureInk(l){
-  const page = $('#page');
-  if (!page) return null;
+  const host = inkHost();
+  if (!host) return null;
   let c = $('#ink');
-  if (!c){
-    c = el('canvas', { id: 'ink' });
-    page.appendChild(c);
-  }
+  if (!c) c = el('canvas', { id: 'ink' });
+  if (c.parentNode !== host) host.appendChild(c);
   return c;
 }
 
+/* الرسم محفوظ بإحداثيات ورقة الملخص وقت الرسم (l.inkW = عرض الورقة ساعتها)،
+   فلو الورقة اتوسّعت (ملء الشاشة) أو اتضيّقت، الرسم يتحجّم معاها. */
+function inkScale(l, w){
+  const base = Number(l && l.inkW) || 0;
+  return (base > 0 && w > 0) ? (w / base) : 1;
+}
+
 function paintInk(l){
-  const page = $('#page');
+  const host = inkHost();
   const c = ensureInk(l);
-  if (!page || !c) return;
-  const w = page.clientWidth || 1;
-  const h = Math.max(page.scrollHeight, page.clientHeight, 1);
+  if (!host || !c) return;
+  const w = host.clientWidth || 1;
+  // الكانفس نفسه بيدخل في scrollHeight بتاع الورقة، فبنشيله وانت بتقيس:
+  // من غير كده الارتفاع بيكبر مع كل رسم ومش بيرجع يصغر بعد ما تقفل ملء الشاشة.
+  const prevDisplay = c.style.display;
+  c.style.display = 'none';
+  const h = Math.max(host.scrollHeight, host.clientHeight, 1);
+  c.style.display = prevDisplay;
   const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const s = inkScale(l, w);
   c.width = Math.round(w * dpr);
   c.height = Math.round(h * dpr);
   c.style.width = w + 'px';
   c.style.height = h + 'px';
   const ctx = c.getContext('2d');
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, w, h);
+  ctx.setTransform(dpr * s, 0, 0, dpr * s, 0, 0);
+  ctx.clearRect(0, 0, w / s, h / s);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  (l.strokes || []).forEach(s => paintStroke(ctx, s));
+  (l.strokes || []).forEach(st => paintStroke(ctx, st, 1 / s));
 }
 
-function paintStroke(ctx, s){
+function paintStroke(ctx, s, k){
+  k = k || 1;
   if (!s || !Array.isArray(s.p) || !s.p.length) return;
   if (s.p.length === 2){
     ctx.beginPath();
-    ctx.arc(s.p[0], s.p[1], Math.max(s.w / 2, 0.6), 0, Math.PI * 2);
+    ctx.arc(s.p[0], s.p[1], Math.max(s.w * k / 2, 0.6), 0, Math.PI * 2);
     ctx.fillStyle = inkFor(s.c);
     ctx.fill();
     return;
   }
   ctx.beginPath();
   ctx.strokeStyle = inkFor(s.c);
-  ctx.lineWidth = s.w;
+  ctx.lineWidth = s.w * k;
   ctx.moveTo(s.p[0], s.p[1]);
   for (let i = 2; i < s.p.length; i += 2) ctx.lineTo(s.p[i], s.p[i + 1]);
   ctx.stroke();
 }
 
 function openDraw(l){
-  const page = $('#page');
+  const host = inkHost();
   const c = ensureInk(l);
-  if (!page || !c) return;
+  if (!host || !c) return;
+  // لو فيه شريط أقلام قديم عايم (بعد تنقّل غريب) نشيله قبل ما نفتح واحد جديد
+  $$('.draw-tools').forEach(t => t.remove());
   drawState.on = true;
   drawState.lesson = l;
   drawState.erasing = false;
@@ -1028,15 +1116,24 @@ function openDraw(l){
   let cur = null;
   let last = null;
 
-  page.classList.add('drawing');
+  const width = host.clientWidth || 1;
+  const k = inkScale(l, width);
+  if (!Number(l.inkW)) l.inkW = width;
+
+  host.classList.add('drawing');
   document.body.classList.add('is-drawing');
   paintInk(l);
   c.classList.add('active');
+  // لو ورقة الملخص مش باينة في الشاشة، نقرّبها عشان تشوف مكان الرسم
+  const r0 = host.getBoundingClientRect();
+  if (r0.bottom < 120 || r0.top > window.innerHeight - 120){
+    try { host.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { host.scrollIntoView(); }
+  }
 
-  const pr0 = () => page.getBoundingClientRect();
+  const pr0 = () => host.getBoundingClientRect();
   const toPage = e => {
     const r = pr0();
-    return [e.clientX - r.left, e.clientY - r.top];
+    return [(e.clientX - r.left) / k, (e.clientY - r.top) / k];
   };
 
   const tools = el('div', { class: 'draw-tools', id: 'drawTools' });
@@ -1099,19 +1196,21 @@ function openDraw(l){
 
   function closeDraw(){
     drawState.on = false;
-    page.classList.remove('drawing');
+    host.classList.remove('drawing');
     document.body.classList.remove('is-drawing');
     c.classList.remove('active');
+    detach();
     tools.remove();
     paintInk(l);
     persist(true);
   }
+  window.__closeDraw = closeDraw;
 
   function localStroke(){
     return { c: drawState.color, w: drawState.size, p: [] };
   }
 
-  c.addEventListener('pointerdown', e => {
+  const onDown = e => {
     if (!drawState.on) return;
     e.preventDefault();
     c.setPointerCapture(e.pointerId);
@@ -1121,9 +1220,9 @@ function openDraw(l){
     cur.p.push(x, y);
     last = [x, y];
     l.strokes.push(cur);
-  });
+  };
 
-  c.addEventListener('pointermove', e => {
+  const onMove = e => {
     if (!drawState.on) return;
     const [x, y] = toPage(e);
     if (drawState.erasing){ eraseAt(x, y); return; }
@@ -1134,13 +1233,13 @@ function openDraw(l){
     last = [x, y];
     const ctx = c.getContext('2d');
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = cur.c; ctx.lineWidth = cur.w;
+    ctx.strokeStyle = inkFor(cur.c); ctx.lineWidth = cur.w / k;
     ctx.beginPath();
     const n = cur.p.length;
     ctx.moveTo(cur.p[n - 4], cur.p[n - 3]);
     ctx.lineTo(cur.p[n - 2], cur.p[n - 1]);
     ctx.stroke();
-  });
+  };
 
   function endStroke(){
     if (!cur) return;
@@ -1148,12 +1247,25 @@ function openDraw(l){
     cur = null; last = null;
     touch(l); persist();
   }
+  const onLeave = e => { if (cur && e.buttons === 0) endStroke(); };
+
+  // المستمعين بيتشالوا مع القفل — من غير كده كل مرة تفتح الرسم بيتضاف مستمع جديد
+  // والخط الواحد يتسجل مرتين.
+  c.addEventListener('pointerdown', onDown);
+  c.addEventListener('pointermove', onMove);
   c.addEventListener('pointerup', endStroke);
   c.addEventListener('pointercancel', endStroke);
-  c.addEventListener('pointerleave', e => { if (cur && e.buttons === 0) endStroke(); });
+  c.addEventListener('pointerleave', onLeave);
+  function detach(){
+    c.removeEventListener('pointerdown', onDown);
+    c.removeEventListener('pointermove', onMove);
+    c.removeEventListener('pointerup', endStroke);
+    c.removeEventListener('pointercancel', endStroke);
+    c.removeEventListener('pointerleave', onLeave);
+  }
 
   function eraseAt(x, y){
-    const r = drawState.size + 12;
+    const r = (drawState.size + 12) / k;
     let changed = false;
     for (let i = l.strokes.length - 1; i >= 0; i--){
       const s = l.strokes[i];
@@ -1164,6 +1276,68 @@ function openDraw(l){
       }
     }
     if (changed){ touch(l); persist(); paintInk(l); }
+  }
+}
+
+/* ============================================================
+   الملخص ملء الشاشة
+   ============================================================ */
+let sumFullHome = null;
+
+function openSumFull(l){
+  const paper = $('#sumPaper');
+  const input = $('#summaryInput');
+  if (!paper || !input || $('#sumFull')) return;
+  if (drawState.on && window.__closeDraw) window.__closeDraw();
+  // مساحة فاضية مكان الورقة عشان الصفحة ما تقصرش والاسكرول ما ينطش لفوق
+  const spacer = el('div', { class: 'sum-spacer' });
+  spacer.style.height = paper.getBoundingClientRect().height + 'px';
+  const next = paper.nextSibling;
+  paper.parentNode.insertBefore(spacer, paper);
+  sumFullHome = { parent: paper.parentNode, next: next, spacer: spacer, scrollY: window.scrollY };
+
+  const wrap = el('div', { class: 'sum-full', id: 'sumFull' });
+  const bar = el('div', { class: 'sum-full-bar' });
+  const closeBtn = el('button', { class: 'icon-btn', id: 'sumFullClose', 'aria-label': 'اقفل الملخص' }, ICON.close);
+  const head = el('div', { class: 'grow' });
+  head.innerHTML = '<h1>الملخص</h1><div class="sub" id="sumFullCount"></div>';
+  const drawBtn = el('button', { class: 'icon-btn', id: 'sumFullDraw', 'aria-label': 'رسم' }, ICON.pen);
+  bar.appendChild(closeBtn); bar.appendChild(head); bar.appendChild(drawBtn);
+  const body = el('div', { class: 'sum-full-body' });
+  wrap.appendChild(bar); wrap.appendChild(body);
+  body.appendChild(paper);
+  document.body.appendChild(wrap);
+  document.body.classList.add('sum-full');
+
+  if (l) paintSumCount(l);
+  closeBtn.addEventListener('click', () => closeSumFull());
+  drawBtn.addEventListener('click', () => { if (l) openDraw(l); });
+
+  window.__closeSumFull = closeSumFull;
+  requestAnimationFrame(() => { if (l) paintInk(l); });
+}
+
+function closeSumFull(immediate){
+  const wrap = $('#sumFull');
+  const paper = $('#sumPaper');
+  window.__closeSumFull = null;
+  document.body.classList.remove('sum-full');
+  if (!wrap) return;
+  if (drawState.on && window.__closeDraw) window.__closeDraw();
+  const home = sumFullHome;
+  if (!immediate && paper && home && home.parent){
+    home.parent.insertBefore(paper, home.next || null);
+    if (home.spacer) home.spacer.remove();
+  }
+  sumFullHome = null;
+  wrap.remove();
+  if (immediate) return;
+  const input = $('#summaryInput');
+  if (input) autosize(input);
+  if (home && typeof home.scrollY === 'number') window.scrollTo(0, home.scrollY);
+  if (route.name === 'lesson'){
+    const l = lessonById(route.id);
+    if (l) requestAnimationFrame(() => paintInk(l));
   }
 }
 
@@ -1319,10 +1493,9 @@ function openBackgroundSheet(l){
 function openLessonMenu(l){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: l.title || 'الدرس' }));
-    sheet.appendChild(el('p', { class: 'note', text: 'خيارات الدرس' }));
 
     const dup = el('button', { class: 'list-row' });
-    dup.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>نسخة من الدرس</b><small>عشان تبدأ منه في درس تاني</small></span>';
+    dup.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>نسخة من الدرس</b><small>تبدأ منها درس جديد</small></span>';
     dup.addEventListener('click', () => {
       const copy = normalizeLesson(JSON.parse(JSON.stringify(l)));
       copy.id = uid(); copy.title = (l.title || 'درس') + ' — نسخة'; copy.created = Date.now(); copy.updated = Date.now();
@@ -1331,7 +1504,7 @@ function openLessonMenu(l){
     });
 
     const txt = el('button', { class: 'list-row' });
-    txt.innerHTML = '<span class="ic">' + ICON.text + '</span><span class="lbl"><b>نسخ الدرس كنص</b><small>عناوين وخطوات وملخص — للصق في أي حتة</small></span>';
+    txt.innerHTML = '<span class="ic">' + ICON.text + '</span><span class="lbl"><b>نسخ الدرس كنص</b><small>عناوين وخطوات وملخص</small></span>';
     txt.addEventListener('click', async () => {
       const t = lessonToText(l);
       try { await navigator.clipboard.writeText(t); toast('اتنسخ'); }
@@ -1393,8 +1566,6 @@ function downloadFile(name, text, type){
 function openSettings(){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: 'الإعدادات' }));
-    sheet.appendChild(el('p', { class: 'note', text: 'النسخ الاحتياطي وبياناتك' }));
-    sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'دروسك محفوظة جوه المتصفح اللي فاتح منه الملف. لو مسحت بيانات المتصفح هتروح، فخد نسخة احتياطية من وقت للتاني.' }));
 
     sheet.appendChild(el('h4', { text: 'المظهر', style: 'margin-top:14px' }));
     const themeSeg = el('div', { class: 'seg' });
@@ -1410,7 +1581,8 @@ function openSettings(){
     sheet.appendChild(themeSeg);
 
     const syncRow = el('button', { class: 'list-row' });
-    syncRow.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>المزامنة</b><small>' + esc(syncLabel()) + (state.sync.last ? ' · ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';
+    const acc = syncGoogle();
+    syncRow.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>الحساب والمزامنة</b><small>' + esc(acc ? (acc.email || 'حساب جوجل') : 'سجّل دخول بحساب جوجل') + ' · ' + esc(syncLabel()) + '</small></span>';
     syncRow.addEventListener('click', () => { close(); openSyncSheet(); });
     sheet.appendChild(syncRow);
 
@@ -1425,7 +1597,7 @@ function openSettings(){
     sheet.appendChild(driveRow);
 
     const exp = el('button', { class: 'list-row' });
-    exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف فيه كل دروسك — احفظه في أي حتة</small></span>';
+    exp.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>نسخة احتياطية</b><small>ملف بكل دروسك</small></span>';
     exp.addEventListener('click', () => {
       const d = new Date();
       downloadFile('mzakra-' + d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + '.json', JSON.stringify(state, null, 1), 'application/json');
@@ -1433,7 +1605,7 @@ function openSettings(){
     });
 
     const imp = el('button', { class: 'list-row' });
-    imp.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>استرجاع نسخة</b><small>هيضيف الدروس اللي في الملف</small></span>';
+    imp.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>استرجاع نسخة</b><small>يضيف دروس الملف</small></span>';
     const file = el('input', { type: 'file', accept: 'application/json,.json', style: 'display:none' });
     file.addEventListener('change', () => {
       const f = file.files && file.files[0];
@@ -1453,24 +1625,12 @@ function openSettings(){
     });
     imp.addEventListener('click', () => file.click());
 
-    let used = 0;
-    try { used = (localStorage.getItem(KEY) || '').length; } catch (e) {}
-    const mb = (used / 1048576);
     const about = el('div', { class: 'list-row' });
-    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b>' +
-      '<small>دروسك على جهازك وبتتزامن · مستخدم ' + (mb < 0.1 ? Math.round(used / 1024) + ' كيلو' : mb.toFixed(1) + ' ميجا') + ' من حوالي ٥ ميجا' + (driveLocalCount() ? ' · ' + driveLocalCount() + ' تسجيل لسه على الجهاز' : '') + '</small></span>';
+    about.innerHTML = '<span class="ic">' + ICON.book + '</span><span class="lbl"><b>مذاكرة · الإصدار ' + APP_VER + '</b></span>';
 
     sheet.appendChild(exp); sheet.appendChild(imp); sheet.appendChild(file); sheet.appendChild(about);
 
-    sheet.appendChild(el('h4', { text: 'خلفية الملخص', style: 'margin-top:18px' }));
-    const grid = el('div', { class: 'opt-grid' });
-    BG_LIST.forEach(bg => {
-      const o = el('button', { class: 'opt bg-opt' + (state.prefs.bg === bg.id ? ' on' : ''), 'data-bg': bg.id });
-      o.innerHTML = '<span class="prev bg-' + bg.id + '"></span><span>' + bg.name + '</span>';
-      o.addEventListener('click', () => applyBg(bg.id));
-      grid.appendChild(o);
-    });
-    sheet.appendChild(grid);
+    // خلفية الملخص مكانها صفحة الدرس (زرار «الخلفية» في الشريط السفلي)، مش الإعدادات
   });
 }
 /* ============================================================
@@ -1508,13 +1668,15 @@ function boot(){
 
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape'){
-      if (drawState.on && window.__closeDraw) window.__closeDraw();
+      if (drawState.on && window.__closeDraw){ window.__closeDraw(); return; }
+      if (typeof window.__closeSumFull === 'function' && $('#sumFull')) window.__closeSumFull();
     }
   });
 
   window.addEventListener('popstate', () => {
     if (drawState.on && window.__closeDraw){ window.__closeDraw(); return; }
-    if (route.name === 'lesson'){
+    if ($('#sumFull') && typeof window.__closeSumFull === 'function'){ window.__closeSumFull(); return; }
+    if (route.name === 'lesson' || route.name === 'schedule'){
       route = { name: 'list', id: null };
       render();
       window.scrollTo(0, 0);
@@ -1533,31 +1695,55 @@ function boot(){
 
 document.addEventListener('DOMContentLoaded', boot);
 /* ============================================================
-   المزامنة مع Firebase (Firestore)
-   الجهاز هو الأصل: كل حاجة بتتحفظ محليًا الأول، وبعدين بتتزامن.
-   القراءة والكتابة على مسارات معروفة بالظبط (مفيش استعلامات).
-   الصوت مابيتزامنش — بيتحفظ على الجهاز وفي النسخة الاحتياطية بس.
+   الهوية والمزامنة مع Firebase (Firestore)
+   ------------------------------------------------------------
+   • الهوية: حساب جوجل حقيقي. نفس الحساب = نفس الدروس على أي جهاز.
+     التوكن بييجي من الغلاف (Google Sign-In native) أو من مسار الويب،
+     وبعدها بيتحوّل لحساب Firebase عن طريق accounts:signInWithIdp —
+     ده نفس اللي signInWithCredential بيعمله في الـSDK، بس من غير ما
+     نحمّل SDK (التطبيق ملف واحد من غير أي حاجة من برّه).
+   • السحابة هي الأصل: أول ما التطبيق يفتح بيقرا من Firestore، وأول ما
+     تحفظ بيتكتب فيه. الجهاز بقى كاش (localStorage) بيشتغل أوفلاين،
+     وأي تغيير لسه ما اتزامنش بيتبعت لوحده أول ما النت يرجع.
+   • الترحيل: أول دخول بحساب، دروس الجهاز بتترفع للحساب مرة واحدة بنفس
+     المعرّفات (مفيش نسخ مكررة)، ولو الجهاز كان متزامن قبل كده بحساب
+     مجهول، دروسه بتتلم كمان.
+   • الصوت مابيتزامنش مع Firestore (حد المستند ١ ميجا): بيتحفظ على
+     Google Drive ومرجعه في الدرس.
    ============================================================ */
 const FB_CFG = { apiKey: 'AIzaSyBWHJgdb0G-3laNFEX0DIsoDwuoOYSQGYM', projectId: 'study-1e789' };
-const SYNC_STORE = 'mzakra.sync.v1';
+const SYNC_STORE = 'mzakra.sync.v1';          // كريدنشال الحساب الحالي
+const SYNC_OLD = 'mzakra.sync.old.v1';        // حساب الجهاز القديم (المجهول) قبل ربط جوجل
+const SYNC_MIG = 'mzakra.sync.migrated.v1';   // الحسابات اللي اتعمل لها ترحيل على الجهاز ده
+const SYNC_OWNER = 'mzakra.sync.owner';       // صاحب الكاش اللي على الجهاز
+const SYNC_SWITCH = 'mzakra.sync.switch';     // قرار مستني: الكاش بتاع حساب تاني
 const FB_ROOT = 'https://firestore.googleapis.com/v1/projects/' + FB_CFG.projectId + '/databases/(default)/documents';
+const FB_IDP = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithIdp?key=' + FB_CFG.apiKey;
+const FB_TOKEN = 'https://securetoken.googleapis.com/v1/token?key=' + FB_CFG.apiKey;
 const DOC_LIMIT = 900000;
 
-let syncBusy = false, syncTimer = null, syncWriting = false;
+let syncBusy = false, syncTimer = null, syncWriting = false, syncSigningIn = false, syncAdoptTries = 0, syncQueued = false;
 let syncState = { kind: 'idle', extra: '' };
 
 function syncCreds(){ try { return JSON.parse(localStorage.getItem(SYNC_STORE)) || {}; } catch (e) { return {}; } }
 function syncCredsSave(c){ try { localStorage.setItem(SYNC_STORE, JSON.stringify(c)); } catch (e) {} }
 function syncUserId(){ return syncCreds().uid || ''; }
+function syncHasAccount(){ const c = syncCreds(); return !!(c.refreshToken || c.idToken); }
+/* الحساب اللي بيتحسب «داخل» في الواجهة: لازم يكون حساب جوجل حقيقي.
+   (حساب الجهاز القديم من نسخة 1.5 لسه بيزامن لحد ما يدخل بجوجل.) */
+function syncGoogle(){ const c = syncCreds(); return (c.uid && c.provider === 'google') ? c : null; }
 
 function syncLabel(){
   const k = syncState.kind;
   if (k === 'ok') return 'متزامن';
   if (k === 'busy') return 'بيتزامن…';
   if (k === 'offline') return 'من غير نت';
-  if (k === 'auth-off') return 'المزامنة محتاجة تفعيل';
-  if (k === 'denied') return 'القواعد رافضة';
-  if (k === 'badkey') return 'مفتاح Firebase غلط';
+  if (k === 'signin') return 'سجّل دخول بحساب جوجل';
+  if (k === 'google') return 'محتاج صلاحية جوجل';
+  if (k === 'scope') return 'صلاحية جوجل ناقصة';
+  if (k === 'switch') return 'اختار دروس مين';
+  if (k === 'denied') return 'المزامنة واقفة';
+  if (k === 'badkey') return 'المزامنة واقفة';
   if (k === 'partial') return 'متزامن — فيه درس كبير';
   if (k === 'err') return 'المزامنة واقفة';
   if (k === 'off') return 'المزامنة مقفولة';
@@ -1592,47 +1778,257 @@ async function fbReq(url, opt){
 }
 function fbErr(code){ const e = new Error(code); e.code = code; return e; }
 
-async function fbAuth(force){
-  let c = syncCreds();
-  if (!force && c.idToken && c.exp - 90000 > Date.now()) return c;
-  if (c.refreshToken){
-    let r;
-    try {
-      r = await fbReq('https://securetoken.googleapis.com/v1/token?key=' + FB_CFG.apiKey, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(c.refreshToken)
-      });
-    } catch (e) { throw fbErr('offline'); }
-    if (r.ok){
-      const d = await r.json();
-      c = { idToken: d.id_token, refreshToken: d.refresh_token || c.refreshToken, uid: d.user_id, exp: Date.now() + (+d.expires_in || 3600) * 1000 };
-      syncCredsSave(c);
-      return c;
-    }
-    if (r.status >= 500) throw fbErr('offline');
-    c.refreshToken = ''; c.idToken = ''; syncCredsSave(c);
+/* ---------- الحساب ---------- */
+/* التوكن جاي من درايف نفسه (نفس التوكن للاتنين): الغلاف أو تنقّل الويب. */
+async function fbGoogleToken(mode){
+  if (driveReady()) return { access: driveTok.token, id: driveTok.idToken || '' };
+  if (driveNativeAvailable()){
+    await driveNativeRequest(mode || 'consent');
+    if (driveReady()) return { access: driveTok.token, id: driveTok.idToken || '' };
   }
+  if (mode === 'consent' && driveCanRedirect()){
+    driveStartRedirect('consent');
+    throw fbErr('redirect');
+  }
+  throw fbErr('google');
+}
+
+function fbRememberOld(c){
+  const prev = syncCreds();
+  if (!prev || !prev.uid || prev.uid === c.uid) return;
+  if (prev.provider === 'google') return;            // مش حساب جهاز مجهول
+  if (!prev.refreshToken) return;
+  try { localStorage.setItem(SYNC_OLD, JSON.stringify({ uid: prev.uid, refreshToken: prev.refreshToken, at: Date.now() })); } catch (e) {}
+}
+function syncOldCreds(){ try { return JSON.parse(localStorage.getItem(SYNC_OLD) || 'null') || null; } catch (e) { return null; } }
+
+async function fbIdpExchange(cred){
+  const post = cred.id
+    ? ('id_token=' + encodeURIComponent(cred.id) + '&providerId=google.com')
+    : ('access_token=' + encodeURIComponent(cred.access || '') + '&providerId=google.com');
   let r;
   try {
-    r = await fbReq('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB_CFG.apiKey, {
+    r = await fbReq(FB_IDP, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ returnSecureToken: true })
+      body: JSON.stringify({ postBody: post, requestUri: 'http://localhost', returnSecureToken: true })
     });
   } catch (e) { throw fbErr('offline'); }
   const d = await r.json().catch(() => ({}));
   if (!r.ok){
-    const code = ((d.error && d.error.message) || '').toUpperCase();
-    if (code.indexOf('OPERATION_NOT_ALLOWED') >= 0 || code.indexOf('ADMIN_ONLY') >= 0 || code.indexOf('CONFIGURATION_NOT_FOUND') >= 0) throw fbErr('auth-off');
-    if (code.indexOf('API_KEY') >= 0 || code.indexOf('BAD_REQUEST') >= 0) throw fbErr('badkey');
-    throw fbErr('auth');
+    const msg = ((d.error && d.error.message) || '').toUpperCase();
+    if (msg.indexOf('API_KEY') >= 0) throw fbErr('badkey');
+    if (msg.indexOf('OPERATION_NOT_ALLOWED') >= 0 || msg.indexOf('ADMIN_ONLY') >= 0) throw fbErr('auth-off');
+    if (msg.indexOf('INVALID_IDP_RESPONSE') >= 0 || msg.indexOf('INVALID_CREDENTIAL') >= 0) throw fbErr('scope');
+    throw fbErr('signin');
   }
-  c = { idToken: d.idToken, refreshToken: d.refreshToken, uid: d.localId, exp: Date.now() + (+d.expiresIn || 3600) * 1000 };
+  const c = {
+    idToken: d.idToken,
+    refreshToken: d.refreshToken,
+    uid: d.localId,
+    exp: Date.now() + (+d.expiresIn || 3600) * 1000,
+    email: d.email || '',
+    name: d.displayName || '',
+    photo: d.photoUrl || '',
+    provider: 'google',
+    at: Date.now()
+  };
+  fbRememberOld(c);
   syncCredsSave(c);
   return c;
 }
 
+/* دخول بحساب جوجل: توكن واحد بيعمل الهوية ورفع الصوت مع بعض. */
+async function fbSignInGoogle(interactive){
+  if (syncSigningIn) return null;
+  syncSigningIn = true;
+  setSync('busy');
+  try {
+    const cred = await fbGoogleToken(interactive ? 'consent' : 'none');
+    const c = await fbIdpExchange(cred);
+    await fbAfterSignIn(c);
+    return c;
+  } catch (e) {
+    const code = (e && e.code) || 'err';
+    if (code === 'offline') setSync('offline');
+    else if (code === 'scope') setSync('scope');
+    else if (code === 'google') setSync('google');
+    else if (code === 'badkey') setSync('badkey');
+    else if (code === 'redirect') setSync('busy');
+    else if (code !== 'signin') setSync('err');
+    throw e;
+  } finally {
+    syncSigningIn = false;
+  }
+}
+
+/* لو التوكن وصل من الغلاف أو من رجوع جوجل ومفيش حساب Firebase لسه، نحوّله لحساب. */
+function fbMaybeAdoptGoogleToken(){
+  if (syncSigningIn) return;
+  if (syncHasAccount()) return;
+  if (!driveReady()) return;
+  if (syncAdoptTries >= 3) return;
+  syncAdoptTries++;
+  fbSignInGoogle(false).catch(() => {});
+}
+
+async function fbAuth(force){
+  let c = syncCreds();
+  if (!force && c.idToken && c.exp - 90000 > Date.now()) return c;
+  if (!c.refreshToken) throw fbErr('signin');
+  let r;
+  try {
+    r = await fbReq(FB_TOKEN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(c.refreshToken)
+    });
+  } catch (e) { throw fbErr('offline'); }
+  if (r.ok){
+    const d = await r.json();
+    c = Object.assign({}, c, {
+      idToken: d.id_token,
+      refreshToken: d.refresh_token || c.refreshToken,
+      uid: d.user_id || c.uid,
+      exp: Date.now() + (+d.expires_in || 3600) * 1000
+    });
+    syncCredsSave(c);
+    return c;
+  }
+  if (r.status >= 500) throw fbErr('offline');
+  // التوكن اتلغى/اتشال → محتاج دخول تاني
+  syncCredsSave(Object.assign({}, c, { idToken: '', refreshToken: '', exp: 0 }));
+  throw fbErr('signin');
+}
+
+async function fbRefreshWith(rt){
+  let r;
+  try {
+    r = await fbReq(FB_TOKEN, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(rt)
+    });
+  } catch (e) { throw fbErr('offline'); }
+  if (!r.ok) throw fbErr('auth');
+  const d = await r.json();
+  return { idToken: d.id_token, uid: d.user_id, exp: Date.now() + (+d.expires_in || 3600) * 1000 };
+}
+
+/* ---------- صاحب الكاش والترحيل ---------- */
+function syncOwnerGet(){ try { return localStorage.getItem(SYNC_OWNER) || ''; } catch (e) { return ''; } }
+function syncOwnerSet(uid){ try { if (uid) localStorage.setItem(SYNC_OWNER, uid); else localStorage.removeItem(SYNC_OWNER); } catch (e) {} }
+function syncMigrated(){ try { return JSON.parse(localStorage.getItem(SYNC_MIG)) || {}; } catch (e) { return {}; } }
+function syncMarkMigrated(uid, info){
+  const m = syncMigrated(); m[uid] = info || { at: Date.now() };
+  try { localStorage.setItem(SYNC_MIG, JSON.stringify(m)); } catch (e) {}
+}
+function syncSwitchGet(){ try { return JSON.parse(localStorage.getItem(SYNC_SWITCH) || 'null'); } catch (e) { return null; } }
+function syncSwitchSet(o){ try { localStorage.setItem(SYNC_SWITCH, JSON.stringify(o)); } catch (e) {} }
+function syncSwitchClear(){ try { localStorage.removeItem(SYNC_SWITCH); } catch (e) {} }
+
+async function fbAfterSignIn(c){
+  const prev = syncOwnerGet();
+  const sw = syncSwitchGet();
+  const other = (prev && prev !== c.uid) ? prev : ((sw && sw.uid === c.uid && sw.prevUid && sw.prevUid !== c.uid) ? sw.prevUid : '');
+  const hasLocal = state.lessons.length > 0 || Object.keys(state.tombs || {}).length > 0;
+  if (other && hasLocal){
+    // الكاش ده بتاع حساب تاني — مش بنرفعه بالغلط، بنسأل
+    syncSwitchSet({ prevUid: other, uid: c.uid, at: Date.now() });
+    setSync('switch', c.email || '');
+    paintSyncChip();
+    openAccountSwitchSheet(other, c);
+    return;
+  }
+  syncSwitchClear();
+  syncOwnerSet(c.uid);
+  if (!syncMigrated()[c.uid]) await fbMigrate(c);
+  await syncRun();
+}
+
+/* الترحيل: دروس الجهاز تترفع للحساب، وحساب الجهاز القديم (المجهول) يتلم. */
+async function fbMigrate(c){
+  let merged = 0;
+  try { merged = await fbMergeOld(c); } catch (e) { merged = 0; }
+  syncMarkMigrated(c.uid, { at: Date.now(), merged: merged, lessons: state.lessons.length });
+  if (merged) toast('اتلمّت ' + merged + ' درس من حساب الجهاز القديم');
+}
+
+async function fbMergeOld(c){
+  const old = syncOldCreds();
+  if (!old || !old.refreshToken || old.uid === c.uid) return 0;
+  let oc;
+  try { oc = await fbRefreshWith(old.refreshToken); } catch (e) { return 0; }
+  if (!oc.uid || oc.uid !== old.uid) return 0;
+  const idx = await fbReadIndex(oc);
+  let n = 0;
+  for (const e of idx){
+    if (!e || !e.id || e.del) continue;
+    const ts = +(e.ts || 0);
+    const local = lessonById(e.id);
+    if (local && (local.updated || 0) >= ts) continue;
+    if ((state.tombs[e.id] || 0) >= ts) continue;
+    const doc = await fbGet(oc, fbLesUrl(oc.uid, e.id));
+    const p = doc && doc.fields && doc.fields.payload && doc.fields.payload.stringValue;
+    if (!p) continue;
+    let l2;
+    try { l2 = normalizeLesson(JSON.parse(p)); } catch (err) { continue; }
+    if (local) state.lessons[state.lessons.indexOf(local)] = l2;
+    else state.lessons.push(l2);
+    n++;
+  }
+  if (n){ state.lessons.sort((a, b) => (b.updated || 0) - (a.updated || 0)); persist(true); }
+  return n;
+}
+
+function openAccountSwitchSheet(prevUid, c){
+  openSheet((sheet, close) => {
+    sheet.appendChild(el('h4', { text: 'دروس الجهاز مش بتاعة الحساب ده' }));
+    sheet.appendChild(el('p', { class: 'note', text: 'دخلت بحساب ' + (c.email || 'جوجل') + ' والكاش بتاع حساب تاني.' }));
+    const up = el('button', { class: 'list-row', id: 'switchUpload' });
+    up.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>ارفع دروس الجهاز للحساب ده</b><small>هتبقى موجودة على الحساب ده كمان</small></span>';
+    up.addEventListener('click', () => { close(); fbAdoptLocalIntoAccount(c); });
+    sheet.appendChild(up);
+    const fresh = el('button', { class: 'list-row', id: 'switchFresh' });
+    fresh.innerHTML = '<span class="ic">' + ICON.down + '</span><span class="lbl"><b>ابدأ من دروس الحساب</b><small>اللي على الجهاز هيتشال (خد نسخة احتياطية الأول لو محتاجها)</small></span>';
+    fresh.addEventListener('click', () => { close(); fbStartFromAccount(c); });
+    sheet.appendChild(fresh);
+  });
+}
+
+async function fbAdoptLocalIntoAccount(c){
+  syncSwitchClear();
+  syncOwnerSet(c.uid);
+  syncMarkMigrated(c.uid, { at: Date.now(), adopted: true, lessons: state.lessons.length });
+  await syncRun();
+}
+async function fbStartFromAccount(c){
+  syncSwitchClear();
+  state.lessons = [];
+  state.tombs = {};
+  state.big = {};
+  state.sync.idx = {};
+  syncOwnerSet(c.uid);
+  syncMarkMigrated(c.uid, { at: Date.now(), fresh: true });
+  persist(true);
+  if (route.name === 'lesson') route = { name: 'list', id: null };
+  render();
+  await syncRun();
+  toast('بننزّل دروس الحساب');
+}
+
+async function fbSignOut(){
+  const c = syncCreds();
+  if (c.uid) syncOwnerSet(c.uid);        // الكاش ده بتاع الحساب ده، مش هيترفع لحساب تاني
+  syncCredsSave({});
+  syncSwitchClear();
+  if (typeof driveForget === 'function') driveForget();   // نفس حساب جوجل، فالصلاحية بتمشي معاه
+  setSync(navigator.onLine === false ? 'offline' : 'signin');
+  toast('خرجت من الحساب — دروسك لسه على الجهاز');
+  render();
+}
+
+/* ---------- Firestore ---------- */
 function fbFields(obj){
   const f = {};
   for (const k in obj){
@@ -1671,62 +2067,124 @@ async function fbPatch(c, url, fields){
   return await r.json().catch(() => ({}));
 }
 
-async function fbReadIndex(c){
+async function fbReadMeta(c){
   const d = await fbGet(c, fbIdxUrl(c.uid));
-  const raw = d && d.fields && d.fields.ids && d.fields.ids.stringValue;
-  if (!raw) return [];
-  try { const a = JSON.parse(raw); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+  const f = (d && d.fields) || {};
+  let ids = [];
+  try { ids = JSON.parse((f.ids && f.ids.stringValue) || '[]'); } catch (e) { ids = []; }
+  return {
+    ids: Array.isArray(ids) ? ids : [],
+    schedule: (f.schedule && f.schedule.stringValue) || '',
+    scheduleAt: Number((f.scheduleAt && f.scheduleAt.integerValue) || 0)
+  };
 }
-async function fbWriteIndex(c, entries){
-  return fbPatch(c, fbIdxUrl(c.uid), { ids: JSON.stringify(entries), updatedAt: Date.now() });
+async function fbReadIndex(c){ return (await fbReadMeta(c)).ids; }
+// نفس المستند فيه فهرس الدروس والجدول — عشان الجدول يتزامن من غير مسار جديد
+async function fbWriteMeta(c, entries, schedule, scheduleAt){
+  return fbPatch(c, fbIdxUrl(c.uid), {
+    ids: JSON.stringify(entries),
+    updatedAt: Date.now(),
+    schedule: schedule || '',
+    scheduleAt: scheduleAt || 0
+  });
 }
 
-/* ---------- المزامنة نفسها ---------- */
-function syncPayload(l){ return JSON.stringify(Object.assign({}, l, { audio: [] })); }
+/* اللي بيتبعت للسحابة: الدرس كله، والتسجيلات بمعلوماتها بس (مرجع درايف) — مش البايتات.
+   كده تسجيل مرفوع على درايف بيتفتح من أي جهاز. */
+function syncPayload(l){
+  const audio = (l.audio || [])
+    .filter(a => a && a.drive && a.drive.id)
+    .map(a => ({ id: a.id, name: a.name, dur: a.dur, at: a.at, key: a.key, drive: a.drive }));
+  return JSON.stringify(Object.assign({}, l, { audio: audio }));
+}
+
+/* درس جاي من السحابة مش بيمسح تسجيل لسه على الجهاز ومش مرفوع.
+   (التسجيل المرفوع مرجعه جوه الدرس، واللي لسه على الجهاز مش بيتبعت لحد ما يترفع.) */
+function syncMergeAudio(local, pulled){
+  if (!local || !local.audio || !local.audio.length) return pulled;
+  const have = {};
+  (pulled.audio || []).forEach(a => { if (a && a.id) have[a.id] = 1; });
+  const keep = local.audio.filter(a => a && a.data && !have[a.id]);
+  if (keep.length) pulled.audio = (pulled.audio || []).concat(keep);
+  return pulled;
+}
+
+/* كام درس على الجهاز لسه محتاج يتزامن (بيتحسب من آخر لستة عرفناها من السحابة) */
+function syncPendingCount(){
+  const idx = state.sync.idx || {};
+  let n = 0;
+  (state.lessons || []).forEach(l => {
+    if (state.big[l.id]) return;
+    const e = idx[l.id];
+    if (!e || e.del || (l.updated || 0) > (+e.ts || 0)) n++;
+  });
+  Object.keys(state.tombs || {}).forEach(id => {
+    const e = idx[id];
+    if (!e || (!e.del && (state.tombs[id] || 0) > (+e.ts || 0))) n++;
+  });
+  return n;
+}
 
 async function syncRun(){
   if (!state.sync.on) { setSync('off'); return; }
-  if (syncBusy) return;
-  if (typeof navigator !== 'undefined' && navigator.onLine === false){ setSync('offline'); return; }
+  if (syncBusy){ syncQueued = true; return; }
+  if (navigator.onLine === false){ setSync('offline'); return; }
+  const sw = syncSwitchGet();
+  if (sw && syncCreds().uid === sw.uid){ setSync('switch'); return; }
+  if (!syncHasAccount()){ setSync('signin'); return; }
   syncBusy = true;
   setSync('busy');
   try {
     let c = await fbAuth();
-    let idx;
-    try { idx = await fbReadIndex(c); }
+    let meta;
+    try { meta = await fbReadMeta(c); }
     catch (e){
       if (e.code !== 'auth') throw e;
       c = await fbAuth(true);
-      idx = await fbReadIndex(c);
+      meta = await fbReadMeta(c);
     }
     const imap = {};
-    idx.forEach(e => { if (e && e.id) imap[e.id] = { id: e.id, ts: +(e.ts || 0), del: !!e.del }; });
+    meta.ids.forEach(e => { if (e && e.id) imap[e.id] = { id: e.id, ts: +(e.ts || 0), del: !!e.del }; });
     let dirty = false, changed = false, skipped = 0;
 
-    // السحب: بس وانت في شاشة الدروس، عشان مبنمسحش حاجة بتكتبها دلوقتي
-    if (route.name === 'list'){
-      for (const id in imap){
-        const e = imap[id], local = lessonById(id), tomb = state.tombs[id] || 0;
-        if (e.del){
-          if (local && e.ts >= (local.updated || 0)){ state.lessons.splice(state.lessons.indexOf(local), 1); changed = true; }
-          if (e.ts >= tomb) delete state.tombs[id];
-          continue;
+    // الجدول: الأحدث يكسب، زي الدروس
+    let schChanged = false, schDirty = false;
+    if (meta.schedule && meta.scheduleAt > (state.scheduleUpdated || 0)){
+      try {
+        const arr = JSON.parse(meta.schedule);
+        if (Array.isArray(arr)){
+          state.schedule = normalizeSchedule(arr);
+          state.scheduleUpdated = meta.scheduleAt;
+          schChanged = true;
         }
-        if (local && (local.updated || 0) >= e.ts) continue;
-        if (!local && tomb > e.ts) continue;
-        const doc = await fbGet(c, fbLesUrl(c.uid, id));
-        const p = doc && doc.fields && doc.fields.payload && doc.fields.payload.stringValue;
-        if (!p) continue;
-        try {
-          const l2 = normalizeLesson(JSON.parse(p));
-          if (local) state.lessons[state.lessons.indexOf(local)] = l2;
-          else state.lessons.push(l2);
-          changed = true;
-        } catch (err) {}
-      }
+      } catch (e) {}
+    } else if ((state.scheduleUpdated || 0) > meta.scheduleAt){
+      schDirty = true;
     }
 
-    // الدفع
+    // السحب: السحابة هي الأصل. الدرس المفتوح دلوقتي مش بنلمسه عشان الكتابة ماتتقطعش.
+    for (const id in imap){
+      const e = imap[id], local = lessonById(id), tomb = state.tombs[id] || 0;
+      if (route.name === 'lesson' && route.id === id) continue;
+      if (e.del){
+        if (local && e.ts >= (local.updated || 0)){ state.lessons.splice(state.lessons.indexOf(local), 1); changed = true; }
+        if (e.ts >= tomb) delete state.tombs[id];
+        continue;
+      }
+      if (local && (local.updated || 0) >= e.ts) continue;
+      if (!local && tomb > e.ts) continue;
+      const doc = await fbGet(c, fbLesUrl(c.uid, id));
+      const p = doc && doc.fields && doc.fields.payload && doc.fields.payload.stringValue;
+      if (!p) continue;
+      try {
+        const l2 = syncMergeAudio(local, normalizeLesson(JSON.parse(p)));
+        if (local) state.lessons[state.lessons.indexOf(local)] = l2;
+        else state.lessons.push(l2);
+        changed = true;
+      } catch (err) {}
+    }
+
+    // الدفع: أي درس محلي أحدث من السحابة — وده كمان طابور الأوفلاين
     for (const l of state.lessons.slice()){
       const e = imap[l.id];
       if (e && e.ts >= (l.updated || 0)) continue;
@@ -1749,23 +2207,31 @@ async function syncRun(){
       dirty = true;
     }
 
-    if (dirty) await fbWriteIndex(c, Object.keys(imap).map(k => imap[k]));
+    if (dirty || schDirty){
+      await fbWriteMeta(c, Object.keys(imap).map(k => imap[k]),
+        schDirty ? JSON.stringify(state.schedule) : meta.schedule,
+        schDirty ? state.scheduleUpdated : meta.scheduleAt);
+    }
 
     syncWriting = true;
     state.sync.last = Date.now();
+    state.sync.idx = imap;
     persist(true);
     syncWriting = false;
-    if (changed && route.name === 'list') render();
+    if ((changed || schChanged) && (route.name === 'list' || route.name === 'schedule')) render();
     setSync(skipped ? 'partial' : 'ok', skipped ? (skipped + ' درس أكبر من حد Firebase') : '');
   } catch (e){
     const code = (e && e.code) || 'err';
     if (code === 'offline') setSync('offline');
-    else if (code === 'auth-off' || code === 'auth') setSync('auth-off');
+    else if (code === 'signin') setSync('signin');
     else if (code === 'denied') setSync('denied');
     else if (code === 'badkey') setSync('badkey');
+    else if (code === 'auth') setSync('signin');
     else setSync('err');
   } finally {
     syncBusy = false;
+    // لو اتطلب تزامن وانت في نص الشغل، بنعمله مرة كمان على طول (التغيير مايستناش)
+    if (syncQueued){ syncQueued = false; setTimeout(syncRun, 60); }
   }
 }
 
@@ -1779,50 +2245,74 @@ function markDeleted(id){ state.tombs[id] = Date.now(); delete state.big[id]; }
 function unmarkDeleted(id){ delete state.tombs[id]; }
 
 /* ---------- واجهة ---------- */
+function syncErrorToast(e){
+  const code = (e && e.code) || '';
+  if (code === 'redirect') return;
+  if (code === 'offline') return toast('من غير نت — جرّب لما النت يرجع');
+  if (code === 'scope') return toast('جوجل رجّع توكن من غير بيانات الحساب — لازم توكن جديد بالصلاحيات');
+  if (code === 'google') return toast('الربط بجوجل محتاج توكن من الغلاف أو من نسخة الويب');
+  if (code === 'badkey') return toast('مفتاح Firebase غلط');
+  if (code === 'auth-off') return toast('تسجيل جوجل مش مفعّل في Firebase');
+  return toast('تسجيل الدخول ماحصلش');
+}
+
 function openSyncSheet(){
   openSheet((sheet, close) => {
-    sheet.appendChild(el('h4', { text: 'المزامنة' }));
-    sheet.appendChild(el('p', { class: 'note', text: syncLabel() + (syncState.extra ? ' · ' + syncState.extra : '') }));
-    sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: state.sync.last ? 'آخر مزامنة: ' + fmtWhen(state.sync.last) : 'لسه مزامنش ولا مرة.' }));
-    if (syncState.kind === 'auth-off'){
-      sheet.appendChild(el('p', { class: 'note', style: 'margin-top:-8px', text: 'لازم تفعّل Anonymous من Firebase ← Authentication ← Sign-in method، وبعدها المزامنة هتشتغل لوحدها. دروسك محفوظة على الجهاز زي ما هي.' }));
+    const g = syncGoogle();
+    const signed = !!g;
+    sheet.appendChild(el('h4', { text: 'الحساب والمزامنة' }));
+
+    if (signed){
+      const acc = el('div', { class: 'list-row', id: 'syncAccount' });
+      acc.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>' + esc(g.email || 'حساب جوجل') + '</b><small>' +
+        esc(syncLabel()) + (state.sync.last ? ' · ' + esc(fmtWhen(state.sync.last)) : '') + '</small></span>';
+      sheet.appendChild(acc);
+    } else {
+      const go2 = el('button', { class: 'list-row', id: 'googleSignIn' });
+      go2.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>سجّل دخول بحساب جوجل</b><small>دروسك في السحابة على حسابك</small></span>';
+      go2.addEventListener('click', async () => {
+        close();
+        try { await fbSignInGoogle(true); }
+        catch (e) { syncErrorToast(e); }
+      });
+      sheet.appendChild(go2);
+      if (syncHasAccount()){
+        sheet.appendChild(el('p', { class: 'note', text: 'الجهاز لسه على حساب قديم.' }));
+      }
     }
 
-    const now = el('button', { class: 'list-row' });
-    now.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>زامن دلوقتي</b><small>بياخد ثانية لو فيه نت</small></span>';
-    now.addEventListener('click', () => { close(); syncRun(); });
-    sheet.appendChild(now);
+    sheet.appendChild(el('p', { class: 'note', text: syncLabel() + (syncState.extra ? ' · ' + syncState.extra : '') }));
 
-    const code = el('button', { class: 'list-row' });
-    code.innerHTML = '<span class="ic">' + ICON.copy + '</span><span class="lbl"><b>كود الجهاز</b><small>تنقله لجهاز تاني عشان دروسك تبقى معاك</small></span>';
-    code.addEventListener('click', async () => {
-      const c = syncCreds();
-      if (!c.refreshToken) return toast('لسه مفيش حساب مزامنة');
-      try { await navigator.clipboard.writeText(c.refreshToken); toast('اتنسخ — حافظ عليه زي كلمة السر'); }
-      catch (e) { toast('مش قادر أنسخ'); }
-    });
-    sheet.appendChild(code);
+    if (syncState.kind === 'switch'){
+      const sw = el('button', { class: 'list-row', id: 'switchRow' });
+      sw.innerHTML = '<span class="ic">' + ICON.layers + '</span><span class="lbl"><b>دروس الجهاز مش بتاعة الحساب ده</b><small>ارفعها ولا ابدأ من الحساب</small></span>';
+      sw.addEventListener('click', () => {
+        const cur = syncCreds();
+        const s = syncSwitchGet() || {};
+        close();
+        openAccountSwitchSheet(s.prevUid || '', cur);
+      });
+      sheet.appendChild(sw);
+    }
 
-    const linkWrap = el('div', { class: 'link-box' });
-    const ta = el('textarea', { rows: '3', placeholder: 'الصق كود الجهاز التاني هنا' });
-    const go = el('button', { class: 'btn primary', text: 'اربط' });
-    go.addEventListener('click', async () => {
-      const v = String(ta.value || '').trim();
-      if (v.length < 20) return toast('الكود ناقص');
-      const old = syncCreds();
-      syncCredsSave({ idToken: '', refreshToken: v, uid: '', exp: 0 });
-      try { await fbAuth(true); }
-      catch (e){ syncCredsSave(old); return toast('الكود مش شغال'); }
-      close();
-      await syncRun();
-      toast('اتربط — بننزّل دروسك');
-    });
-    linkWrap.appendChild(el('p', { class: 'note', text: 'لو عندك جهاز تاني وعايز دروسه تيجي هنا، هات كود الجهاز من هناك والصقه:' }));
-    linkWrap.appendChild(ta);
-    linkWrap.appendChild(go);
-    sheet.appendChild(linkWrap);
+    const pending = syncPendingCount();
+    if (signed){
+      const now = el('button', { class: 'list-row', id: 'syncNow' });
+      now.innerHTML = '<span class="ic">' + ICON.up + '</span><span class="lbl"><b>زامن دلوقتي</b><small>' +
+        (pending ? pending + ' تغيير مستني الرفع' : 'كله متزامن') + '</small></span>';
+      now.addEventListener('click', () => { close(); syncRun(); });
+      sheet.appendChild(now);
 
-    sheet.appendChild(el('p', { class: 'note', text: 'التسجيلات الصوتية بتترفع على Google Drive بتاعك، ومرجع الملف مش بيتزامن بين الأجهزة.' }));
+      const out = el('button', { class: 'list-row', id: 'signOut' });
+      out.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>خروج من الحساب</b><small>الدروس على الجهاز تفضل زي ما هي</small></span>';
+      out.addEventListener('click', () => { close(); fbSignOut(); });
+      sheet.appendChild(out);
+    }
+
+    if (syncState.kind === 'scope'){
+      sheet.appendChild(el('p', { class: 'note', text: 'الغلاف لازم يرجّع id_token مع التوكن.' }));
+    }
+    sheet.appendChild(el('p', { class: 'note', text: 'الدروس في السحابة على حسابك، والجهاز كاش للأوفلاين.' }));
   });
 }
 
@@ -1832,8 +2322,13 @@ function syncBoot(){
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && state.sync.on) syncRun();
   });
-  setSync(navigator.onLine === false ? 'offline' : 'busy');
+  const sw = syncSwitchGet();
+  if (sw && syncCreds().uid === sw.uid) setSync('switch');
+  else if (navigator.onLine === false) setSync('offline');
+  else setSync(syncHasAccount() ? 'busy' : 'signin');
   setTimeout(() => syncRun(), 1200);
+  // لو الصفحة رجعت من جوجل بتوكن ومفيش حساب Firebase لسه، نحوّله لحساب
+  setTimeout(() => { try { fbMaybeAdoptGoogleToken(); } catch (e) {} }, 900);
 }
 /* ============================================================
    شل الأندرويد (APK): زرار الرجوع والخروج
@@ -1846,7 +2341,7 @@ function syncBoot(){
   function askExit(){
     openSheet((sheet, close) => {
       sheet.appendChild(el('h4', { text: 'تخرج من مذاكرة؟' }));
-      sheet.appendChild(el('p', { class: 'note', text: 'دروسك محفوظة على الجهاز، وهتلاقيها زي ما هي لما تفتح تاني.' }));
+      sheet.appendChild(el('p', { class: 'note', text: 'دروسك محفوظة وهترجع زي ما هي.' }));
       const out = el('button', { class: 'list-row danger' });
       out.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>خروج</b><small>هقفل التطبيق</small></span>';
       out.addEventListener('click', () => {
@@ -1868,7 +2363,8 @@ function syncBoot(){
     try {
       if (window.__sheetClose){ window.__sheetClose(); return true; }
       if (typeof drawState !== 'undefined' && drawState.on && window.__closeDraw){ window.__closeDraw(); return true; }
-      if (route.name === 'lesson'){ go('list'); return true; }
+      if ($('#sumFull') && typeof window.__closeSumFull === 'function'){ window.__closeSumFull(); return true; }
+      if (route.name === 'lesson' || route.name === 'schedule'){ go('list'); return true; }
       askExit();
       return true;
     } catch (e) { return false; }
@@ -1890,6 +2386,10 @@ function syncBoot(){
 
 const DRIVE_CLIENT_ID = '23416364572-ttgep4qcaepsael88lgtqm7l5b9kltpc.apps.googleusercontent.com'; // ← Client ID (Web application) من Google Cloud — مشروع study-1e789
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+// نفس التوكن بقى هو هوية الحساب كمان (Firebase): openid/email/profile هي اللي
+// بتخلّي جوجل ترجّع id_token، والـid_token هو اللي Firebase بيبني عليه الحساب،
+// فمهما اتغير الجهاز نفس حساب جوجل = نفس الدروس.
+const DRIVE_SCOPES = 'openid email profile ' + DRIVE_SCOPE;
 const DRIVE_FOLDER_NAME = 'مذاكرة';
 const DRIVE_API = 'https://www.googleapis.com/drive/v3/files';
 const DRIVE_UP = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -1899,7 +2399,7 @@ const DRIVE_NOAUTO = 'mzakra.drive.noauto';
 const DRIVE_TOK = 'mzakra.drive.tok';
 const DRIVE_INTENT = 'mzakra.drive.intent';
 // العنوان الرسمي للمعاينة — هو اللي لازم يكون متسجل كـAuthorized redirect URI
-const DRIVE_CANONICAL = 'https://ahmedeliwa0.github.io/Study-preview/';
+const DRIVE_CANONICAL = 'https://mzakra.local/';   // جوه التطبيق المسار الأصلي (الجسر) هو اللي بيشتغل، والثابت ده للنسخة اللي بتتفتح في متصفح
 
 let driveTok = null;          // { token, exp }
 let driveWanted = false;      // المستخدم ربط درايف قبل كده
@@ -1940,18 +2440,21 @@ function driveRedirectUri(){
 }
 
 function driveAuthUrl(prompt){
-  const state = uid() + uid();
+  const st = uid() + uid();
+  const nonce = uid() + uid() + uid();
   const q = [
     ['client_id', DRIVE_CLIENT_ID],
     ['redirect_uri', driveRedirectUri()],
-    ['response_type', 'token'],
-    ['scope', DRIVE_SCOPE],
+    // token + id_token مع بعض: التوكن لدرايف، والـid_token لهوية الحساب في Firebase
+    ['response_type', 'token id_token'],
+    ['scope', DRIVE_SCOPES],
     ['include_granted_scopes', 'true'],
-    ['state', state]
+    ['nonce', nonce],
+    ['state', st]
   ];
   if (prompt) q.push(['prompt', prompt]);
   const qs = q.map(kv => encodeURIComponent(kv[0]) + '=' + encodeURIComponent(kv[1])).join('&');
-  return { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + qs, state: state };
+  return { url: 'https://accounts.google.com/o/oauth2/v2/auth?' + qs, state: st, nonce: nonce };
 }
 
 function driveGo(url){ location.assign(url); }   // seam للاختبار
@@ -2001,13 +2504,13 @@ function driveAutoBlocked(){ try { return sessionStorage.getItem(DRIVE_NOAUTO) =
 function driveStartRedirect(prompt){
   if (!driveCanRedirect()){
     // بنكتب أصل الصفحة في الرسالة نفسها: ده بيقول على طول إذا كان الغلاف شايل نسخة محلية
-    // (https://localhost) ولا بيفتح الموقع المستضاف (https://ahmedeliwa0.github.io).
+    // (https://localhost) ولا الصفحة مفتوحة من مكان تاني.
     driveNoteSet('warn', 'الربط محتاج تحديث الغلاف · أصل الصفحة: ' + location.origin);
     toast('الربط بجوجل بيشتغل من نسخة الويب (' + location.origin + ')');
     return;
   }
   const a = driveAuthUrl(prompt);
-  driveStateWrite({ state: a.state, at: Date.now(), prompt: prompt || '' });
+  driveStateWrite({ state: a.state, nonce: a.nonce, at: Date.now(), prompt: prompt || '' });
   driveNoteSet('busy', 'بيفتح جوجل…');
   driveGo(a.url);
 }
@@ -2031,6 +2534,10 @@ function driveHandleReturn(){
     driveNoteSet('warn', 'رد جوجل مش متطابق — جرّب تاني');
     return true;
   }
+  if (q.id_token && pend && pend.nonce && q.nonce && q.nonce !== pend.nonce){
+    driveNoteSet('warn', 'رد جوجل مش متطابق — جرّب تاني');
+    return true;
+  }
   driveStateClear();
 
   if (q.error){
@@ -2041,13 +2548,14 @@ function driveHandleReturn(){
     return true;
   }
 
-  driveTok = { token: q.access_token, exp: Date.now() + (+q.expires_in || 3600) * 1000 };
+  driveTok = { token: q.access_token, exp: Date.now() + (+q.expires_in || 3600) * 1000, idToken: q.id_token || '', idExp: q.id_token ? Date.now() + (+q.expires_in || 3600) * 1000 : 0 };
   driveTokSave();
   driveWanted = true;
   driveStoreWrite({ wanted: true, at: Date.now() });
   driveNoteSet('ok', '');
   toast('اتربط بجوجل درايف');
   driveRunQueue(true);
+  driveAfterToken();          // نفس التوكن بيدخل بيه على Firebase كمان
   return true;
 }
 
@@ -2070,7 +2578,7 @@ async function driveEnsureToken(interactive){
    أو ترجّع interaction_required من غير أي شاشة. */
 function driveSilentRedirect(){
   const a = driveAuthUrl('none');
-  driveStateWrite({ state: a.state, at: Date.now(), prompt: 'none', auto: Date.now() });
+  driveStateWrite({ state: a.state, nonce: a.nonce, at: Date.now(), prompt: 'none', auto: Date.now() });
   driveGo(a.url);
 }
 
@@ -2120,12 +2628,19 @@ function driveNativeAdopt(t){
   const at = tok.access_token || tok.accessToken || '';
   if (!at) return false;
   const exp = +(tok.expires_in || tok.expiresIn || 3600) || 3600;
-  driveTok = { token: at, exp: Date.now() + exp * 1000 };
+  const idt = tok.id_token || tok.idToken || '';
+  driveTok = { token: at, exp: Date.now() + exp * 1000, idToken: idt, idExp: idt ? Date.now() + exp * 1000 : 0 };
   driveTokSave();
   driveWanted = true;
   driveStoreWrite({ wanted: true, at: Date.now() });
   driveNoteSet('ok', '');
+  driveAfterToken();
   return true;
+}
+
+/* التوكن ده كفاية للهوية كمان: لو مفيش حساب Firebase لسه، p6 بيحوّله لحساب. */
+function driveAfterToken(){
+  try { if (typeof fbMaybeAdoptGoogleToken === 'function') fbMaybeAdoptGoogleToken(); } catch (e) {}
 }
 
 function driveNativeRequest(mode){
@@ -2421,7 +2936,9 @@ async function driveConnect(){
   driveStartRedirect('consent');
   return true;
 }
-function driveDisconnect(){
+/* بيمسح التوكن بس (من غير رسالة): الخروج من الحساب بيستخدمه، لأن الهوية
+   والدرايف على نفس حساب جوجل. */
+function driveForget(){
   driveWanted = false;
   driveTok = null;
   driveTokSave();
@@ -2429,7 +2946,10 @@ function driveDisconnect(){
   driveStoreWrite({ wanted: false });
   driveNoteSet('off', '');
   if (typeof window.__audioRepaint === 'function') window.__audioRepaint();
-  toast('اتفصل عن درايف — التسجيلات اللي على الجهاز هتفضل زي ما هي');
+}
+function driveDisconnect(){
+  driveForget();
+  toast('اتفصل عن درايف');
 }
 
 /* ---------- تشغيل التسجيل من درايف ---------- */
@@ -2476,15 +2996,15 @@ function openDriveSheet(){
   openSheet((sheet, close) => {
     sheet.appendChild(el('h4', { text: 'جوجل درايف' }));
     if (!driveConfigured()){
-      sheet.appendChild(el('p', { class: 'note', text: 'محتاجين صلاحية من جوجل الأول (Client ID من Google Cloud) قبل ما التطبيق يقدر يرفع. لحد ما تتظبط، التسجيلات بتفضل على الجهاز وبتشتغل عادي.' }));
+      sheet.appendChild(el('p', { class: 'note', text: 'الرفع مش متاح دلوقتي — التسجيلات بتفضل على الجهاز.' }));
       return;
     }
-    sheet.appendChild(el('p', { class: 'note', text: driveLinked() ? (driveReady() ? 'متصل بحسابك في جوجل.' : 'متصل — هيطلب الصلاحية أول ما ترفع.') : 'مش متصل. لما تربط، كل تسجيل بيخلص بيترفع على درايف ويتشال من الجهاز.' }));
+    sheet.appendChild(el('p', { class: 'note', text: driveLinked() ? (driveReady() ? 'متصل بحسابك.' : 'متصل — هيطلب الصلاحية عند أول رفع.') : 'مش متصل — التسجيلات بتفضل على الجهاز.' }));
 
     const pending = driveLocalCount();
     if (!driveLinked()){
       const link = el('button', { class: 'list-row' });
-      link.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>اربط جوجل درايف</b><small>شاشة جوجل بتوافق فيها على ملفات التطبيق بس</small></span>';
+      link.innerHTML = '<span class="ic">' + ICON.cloud + '</span><span class="lbl"><b>اربط جوجل درايف</b><small>بموافقة من جوجل</small></span>';
       link.addEventListener('click', async () => {
         const ok = await driveConnect();
         if (ok){ close(); openDriveSheet(); }
@@ -2498,12 +3018,12 @@ function openDriveSheet(){
         sheet.appendChild(up);
       }
       const off = el('button', { class: 'list-row' });
-      off.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>افصل درايف</b><small>التسجيلات اللي على الجهاز هتفضل زي ما هي</small></span>';
+      off.innerHTML = '<span class="ic">' + ICON.close + '</span><span class="lbl"><b>افصل درايف</b><small>التسجيلات على الجهاز تفضل زي ما هي</small></span>';
       off.addEventListener('click', () => { close(); driveDisconnect(); });
       sheet.appendChild(off);
     }
 
-    sheet.appendChild(el('p', { class: 'note', text: 'الملفات بتتحفظ في فولدر «مذاكرة» على درايفك، خاصة بحسابك — مفيش أي مشاركة ولا لينك عام. اللي على درايف مبيتفتحش من غير نت.' }));
+    sheet.appendChild(el('p', { class: 'note', text: 'الملفات خاصة بحسابك، في فولدر «مذاكرة».' }));
   });
 }
 
@@ -2536,4 +3056,326 @@ function driveBoot(){
   });
   if (driveWanted && drivePending().length && !driveReady()) setTimeout(() => driveMaybeRenew(), 1500);
   else if (driveWanted && drivePending().length) driveLater(2500);
+}
+
+/* ============================================================
+   تاب الجدول: المواد وفصولها
+   ============================================================ */
+function normalizeChapter(c){
+  c = c || {};
+  return {
+    id: c.id || uid(),
+    name: typeof c.name === 'string' ? c.name : '',
+    done: !!c.done,
+    date: typeof c.date === 'string' ? c.date : '',
+    lessonId: typeof c.lessonId === 'string' ? c.lessonId : ''
+  };
+}
+function normalizeSubject(s){
+  s = s || {};
+  return {
+    id: s.id || uid(),
+    name: typeof s.name === 'string' ? s.name : '',
+    chapters: Array.isArray(s.chapters) ? s.chapters.map(normalizeChapter) : []
+  };
+}
+function normalizeSchedule(a){
+  return Array.isArray(a) ? a.map(normalizeSubject) : [];
+}
+function subjProgress(s){
+  const total = s.chapters.length;
+  const done = s.chapters.filter(c => c.done).length;
+  return { done: done, total: total, pct: total ? Math.round(done / total * 100) : 0 };
+}
+function scheduleTouch(){ state.scheduleUpdated = Date.now(); persist(); }
+function subjectById(id){ return state.schedule.filter(s => s.id === id)[0] || null; }
+function chapterLesson(c){ return (c && c.lessonId) ? lessonById(c.lessonId) : null; }
+
+/* اسم المادة/الفصل في الدرس بيتكتب على الفصل في الجدول */
+function syncLinkedNames(l){
+  if (!l) return;
+  const s = l.subjectId ? subjectById(l.subjectId) : null;
+  if (s && l.subjectName && s.name !== l.subjectName){ s.name = l.subjectName; state.scheduleUpdated = Date.now(); }
+  const c = (s && l.chapterId) ? s.chapters.filter(x => x.id === l.chapterId)[0] : null;
+  if (c && l.chapterName && c.name !== l.chapterName){ c.name = l.chapterName; state.scheduleUpdated = Date.now(); }
+}
+
+/* والتقدم: الدرس لما يخلص بيعلّم الفصل خلص */
+function syncChapterFromLesson(l){
+  if (!l || !l.subjectId || !l.chapterId) return;
+  const s = subjectById(l.subjectId);
+  if (!s) return;
+  const c = s.chapters.filter(x => x.id === l.chapterId)[0];
+  if (!c || c.done) return;
+  const p = progressOf(l);
+  if (p.total && p.done === p.total){ c.done = true; state.scheduleUpdated = Date.now(); }
+}
+
+/* فصل من غير درس يفتح درس جديد جاهز بالاسمين، وفصل ليه درس يفتحه */
+function openChapterLesson(s, c, repaint){
+  let l = chapterLesson(c);
+  if (!l){
+    l = normalizeLesson({
+      id: uid(),
+      title: c.name || s.name || 'درس جديد',
+      date: todayISO(),
+      subjectId: s.id, subjectName: s.name || '',
+      chapterId: c.id, chapterName: c.name || '',
+      sources: [], parts: [], headings: [], steps: [], summary: '', audio: [], strokes: [],
+      created: Date.now(), updated: Date.now()
+    });
+    state.lessons.unshift(l);
+    c.lessonId = l.id;
+    scheduleTouch(); persist(true);
+    toast('اتعمل درس للفصل');
+  }
+  go('lesson', l.id);
+}
+
+/* الفصول اللي عليها دور (النهاردة أو فاتت) الأول، وبعدين اللي جاي، وبعدين اللي من غير تاريخ */
+function chaptersInOrder(s){
+  const today = todayISO();
+  const idx = s.chapters.map((c, i) => i);
+  return idx.sort((a, b) => {
+    const ca = s.chapters[a], cb = s.chapters[b];
+    const da = !!ca.date, db = !!cb.date;
+    if (da !== db) return da ? -1 : 1;
+    if (da && ca.date !== cb.date) return ca.date < cb.date ? -1 : 1;
+    return a - b;
+  }).map(i => s.chapters[i]);
+}
+function dueChaptersToday(){
+  const today = todayISO();
+  let n = 0;
+  state.schedule.forEach(s => s.chapters.forEach(c => { if (c.date === today && !c.done) n++; }));
+  return n;
+}
+function todayLineText(){
+  const n = dueChaptersToday();
+  if (!n) return 'مفيش فصول النهاردة';
+  if (n === 1) return 'النهاردة عندك فصل واحد';
+  if (n === 2) return 'النهاردة عندك فصلين';
+  if (n <= 10) return 'النهاردة عندك ' + n + ' فصول';
+  return 'النهاردة عندك ' + n + ' فصل';
+}
+function shortDate(iso){
+  const p = String(iso).split('-');
+  if (p.length !== 3) return '';
+  return Number(p[2]) + '/' + Number(p[1]);
+}
+
+function tabsBar(active){
+  const wrap = el('div', { class: 'tabs' });
+  const seg = el('div', { class: 'seg' });
+  [['list', 'الدروس'], ['schedule', 'الجدول']].forEach(pair => {
+    const b = el('button', { class: pair[0] === active ? 'on' : '', text: pair[1] });
+    b.addEventListener('click', () => { if (route.name !== pair[0]) go(pair[0]); });
+    seg.appendChild(b);
+  });
+  wrap.appendChild(seg);
+  return wrap;
+}
+
+function renderSchedule(app){
+  app.appendChild(topbarList('schedule'));
+
+  const main = el('main', { class: 'screen' });
+  const wrap = el('div', { class: 'wrap' });
+  wrap.appendChild(tabsBar('schedule'));
+  const todayLine = el('div', { class: 'today-line', id: 'todayLine' });
+  wrap.appendChild(todayLine);
+  const list = el('div', { class: 'cards', id: 'subjCards' });
+  wrap.appendChild(list);
+  main.appendChild(wrap);
+  app.appendChild(main);
+
+  const fab = el('button', { class: 'fab', id: 'newSubject', 'aria-label': 'مادة جديدة' }, ICON.plus);
+  fab.addEventListener('click', addSubject);
+  app.appendChild(fab);
+
+  function paint(){
+    todayLine.textContent = todayLineText();
+    list.innerHTML = '';
+    if (!state.schedule.length){
+      const em = el('div', { class: 'empty' });
+      em.innerHTML =
+        '<div class="art">' + ICON.book + '</div>' +
+        '<h3>ابدأ بمادة</h3>' +
+        '<div class="cta"><button class="btn primary" id="newFirstSubj">' + ICON.plus + ' مادة</button></div>';
+      list.appendChild(em);
+      $('#newFirstSubj', em).addEventListener('click', addSubject);
+      return;
+    }
+    state.schedule.forEach(s => list.appendChild(subjectCard(s, paint)));
+  }
+  paint();
+
+  $('#gearBtn', app).addEventListener('click', openSettings);
+  const chip = $('#syncChip', app);
+  if (chip) chip.addEventListener('click', openSyncSheet);
+  paintSyncChip();
+}
+
+function addSubject(){
+  const s = normalizeSubject({ id: uid(), name: '', chapters: [normalizeChapter({ name: '' })] });
+  state.schedule.push(s);
+  scheduleTouch(); persist(true);
+  render();
+  setTimeout(() => {
+    const cards = $$('#subjCards .subj');
+    const last = cards[cards.length - 1];
+    const t = last ? $('.subj-name', last) : null;
+    if (t) t.focus();
+  }, 120);
+}
+
+function subjectCard(s, repaint){
+  const p = subjProgress(s);
+  const card = el('section', { class: 'subj', 'data-id': s.id });
+
+  const head = el('div', { class: 'subj-head' });
+  const name = el('textarea', { class: 'subj-name', rows: '1', placeholder: 'اسم المادة' });
+  name.value = s.name || '';
+  name.addEventListener('input', () => { s.name = name.value; autosize(name); scheduleTouch(); });
+  const count = el('span', { class: 'subj-count', text: p.total ? (p.done + ' من ' + p.total + ' فصول') : 'مفيش فصول' });
+  const del = el('button', { class: 'mini', 'aria-label': 'امسح المادة' }, ICON.trash);
+  del.addEventListener('click', () => {
+    const i = state.schedule.indexOf(s);
+    if (i < 0) return;
+    state.schedule.splice(i, 1);
+    scheduleTouch(); persist(true); repaint();
+    toast('اتمسحت المادة', { label: 'تراجع', run: () => { state.schedule.splice(i, 0, s); scheduleTouch(); persist(true); repaint(); } });
+  });
+  head.appendChild(name); head.appendChild(count); head.appendChild(del);
+  card.appendChild(head);
+  if (p.total) card.appendChild(el('div', { class: 'bar' }, '<i style="width:' + p.pct + '%"></i>'));
+
+  const chaps = el('div', { class: 'subj-chaps' });
+  chaptersInOrder(s).forEach(c => chaps.appendChild(chapterRow(s, c, repaint)));
+
+  const add = el('button', { class: 'add-row', 'aria-label': 'فصل جديد' });
+  add.innerHTML = ICON.plus + '<span>فصل</span>';
+  add.addEventListener('click', () => {
+    s.chapters.push(normalizeChapter({ name: '' }));
+    scheduleTouch(); persist(true); repaint();
+    setTimeout(() => {
+      const rows = $$('#subjCards .subj[data-id="' + s.id + '"] .row .txt');
+      const t = rows[rows.length - 1];
+      if (t) t.focus();
+    }, 90);
+  });
+  chaps.appendChild(add);
+  card.appendChild(chaps);
+
+  requestAnimationFrame(() => autosize(name));
+  return card;
+}
+
+function chapterRow(s, c, repaint){
+  const today = todayISO();
+  const isToday = c.date === today;
+  const isLate = !!c.date && c.date < today;
+  const row = el('div', { class: 'row' + (c.done ? ' done' : '') + (isLate || isToday ? ' due' : '') });
+
+  const chk = el('button', { class: 'check' + (c.done ? ' on' : ''), 'aria-label': 'خلص' }, ICON.check);
+  chk.addEventListener('click', () => { c.done = !c.done; scheduleTouch(); persist(); repaint(); });
+
+  const ta = el('textarea', { class: 'txt', rows: '1', placeholder: 'اسم الفصل' });
+  ta.value = c.name || '';
+  ta.addEventListener('input', () => { c.name = ta.value; autosize(ta); scheduleTouch(); });
+
+  const dateBtn = el('button', {
+    class: 'date-chip' + (c.date ? '' : ' empty') + (isLate || isToday ? ' due' : ''),
+    type: 'button',
+    text: c.date ? shortDate(c.date) : 'تاريخ'
+  });
+  dateBtn.addEventListener('click', () => openDateSheet(c, repaint));
+
+  const acts = el('div', { class: 'acts' });
+  const linked = chapterLesson(c);
+  const openBtn = el('button', { class: 'mini lesson-btn' + (linked ? ' on' : ''), 'aria-label': 'درس الفصل', type: 'button' }, ICON.book);
+  if (linked){
+    const lp = progressOf(linked);
+    if (lp.total) openBtn.appendChild(el('i', { class: 'lp', text: lp.pct + '٪' }));
+  }
+  openBtn.addEventListener('click', e => { e.stopPropagation(); openChapterLesson(s, c, repaint); });
+  acts.appendChild(openBtn);
+  acts.appendChild(dateBtn);
+  if (isLate || isToday) acts.appendChild(el('span', { class: 'due-tag' + (isToday ? ' now' : ''), text: isToday ? 'النهاردة' : 'متأخر' }));
+  const del = el('button', { class: 'mini', 'aria-label': 'امسح الفصل' }, ICON.trash);
+  del.addEventListener('click', () => {
+    const i = s.chapters.indexOf(c);
+    if (i < 0) return;
+    s.chapters.splice(i, 1);
+    scheduleTouch(); persist(true); repaint();
+    toast('اتمسح الفصل', { label: 'تراجع', run: () => { s.chapters.splice(i, 0, c); scheduleTouch(); persist(true); repaint(); } });
+  });
+  acts.appendChild(del);
+
+  row.appendChild(chk); row.appendChild(ta); row.appendChild(acts);
+  // الضغط على الفصل نفسه بيفتح درسه (من غير ما يعطل الكتابة أو الأزرار)
+  row.addEventListener('click', e => {
+    if (e.target.closest('textarea,button,input')) return;
+    openChapterLesson(s, c, repaint);
+  });
+  requestAnimationFrame(() => autosize(ta));
+  return row;
+}
+
+/* تقويم صغير لاختيار تاريخ الفصل */
+function openDateSheet(c, repaint){
+  openSheet((sheet, close) => {
+    sheet.appendChild(el('h4', { text: 'تاريخ الفصل' }));
+    const box = el('div', { class: 'cal' });
+    sheet.appendChild(box);
+    const start = c.date ? new Date(c.date + 'T00:00:00') : new Date();
+    let y = start.getFullYear(), m = start.getMonth();
+
+    function pick(iso){
+      c.date = iso;
+      scheduleTouch(); persist(true);
+      close();
+      repaint();
+    }
+
+    function paint(){
+      box.innerHTML = '';
+      const head = el('div', { class: 'cal-head' });
+      const prev = el('button', { class: 'mini', 'aria-label': 'الشهر اللي فات', type: 'button' }, ICON.back);
+      const next = el('button', { class: 'mini flip', 'aria-label': 'الشهر اللي جاي', type: 'button' }, ICON.back);
+      const label = el('b', { text: AR_MONTHS[m] + ' ' + y });
+      prev.addEventListener('click', () => { m--; if (m < 0){ m = 11; y--; } paint(); });
+      next.addEventListener('click', () => { m++; if (m > 11){ m = 0; y++; } paint(); });
+      head.appendChild(prev); head.appendChild(label); head.appendChild(next);
+      box.appendChild(head);
+
+      const grid = el('div', { class: 'cal-grid' });
+      ['س', 'ح', 'ن', 'ث', 'ر', 'خ', 'ج'].forEach(w => grid.appendChild(el('span', { class: 'wd', text: w })));
+      const first = new Date(y, m, 1);
+      const offset = (first.getDay() + 1) % 7;      // الأسبوع بيبدأ السبت
+      for (let i = 0; i < offset; i++) grid.appendChild(el('span', { class: 'cal-day blank' }));
+      const days = new Date(y, m + 1, 0).getDate();
+      const today = todayISO();
+      for (let d = 1; d <= days; d++){
+        const iso = y + '-' + pad2(m + 1) + '-' + pad2(d);
+        const b = el('button', {
+          class: 'cal-day' + (iso === c.date ? ' on' : '') + (iso === today ? ' today' : ''),
+          type: 'button',
+          text: String(d)
+        });
+        b.addEventListener('click', () => pick(iso));
+        grid.appendChild(b);
+      }
+      box.appendChild(grid);
+
+      const actions = el('div', { class: 'cal-actions' });
+      const tBtn = el('button', { class: 'btn ghost', type: 'button', text: 'النهاردة' });
+      tBtn.addEventListener('click', () => pick(todayISO()));
+      const cBtn = el('button', { class: 'btn ghost', type: 'button', text: 'من غير تاريخ' });
+      cBtn.addEventListener('click', () => pick(''));
+      actions.appendChild(tBtn); actions.appendChild(cBtn);
+      box.appendChild(actions);
+    }
+    paint();
+  });
 }

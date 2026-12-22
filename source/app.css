@@ -221,9 +221,53 @@ textarea,input{outline:none; border:0; background:transparent}
 }
 .add-row svg{width:16px; height:16px}
 
+/* ---------- تاب الجدول ---------- */
+.tabs{margin:12px 0 4px}
+.subj{background:var(--card); border:1px solid var(--line); border-radius:var(--r);
+  box-shadow:var(--shadow-sm); padding:12px 12px 0}
+.subj-head{display:flex; align-items:flex-start; gap:8px}
+.subj-name{flex:1; min-width:0; resize:none; padding:2px 0; font-weight:800; font-size:1rem; line-height:1.5; color:var(--ink)}
+.subj-name::placeholder{color:#bdb5a6; font-weight:600}
+.subj-count{flex:none; margin-top:4px; font-size:.72rem; font-weight:800; color:var(--accent-ink);
+  background:var(--accent-soft); padding:4px 9px; border-radius:99px; white-space:nowrap}
+.subj .bar{margin:10px 0 12px}
+.subj-chaps{margin:0 -12px; border-top:1px solid #f0ebe0}
+.today-line{margin:10px 2px 0; padding:8px 12px; border-radius:12px; background:var(--accent-soft);
+  color:var(--accent-ink); font-size:.8rem; font-weight:800}
+.subj .row.due{background:#fdf6ea}
+.due-tag{flex:none; margin-top:6px; font-size:.64rem; font-weight:800; padding:3px 7px; border-radius:99px;
+  background:#fbe6c8; color:#8a5a12; white-space:nowrap}
+.due-tag.now{background:#dff0e6; color:#1f4a39}
+.date-chip{flex:none; margin-top:2px; height:28px; padding:0 8px; border-radius:9px; border:1px solid var(--line);
+  background:#fff; font-family:inherit; font-size:.72rem; font-weight:800; color:var(--ink-2); cursor:pointer}
+.date-chip.empty{color:#b3aa9a; border-style:dashed}
+.date-chip.due{background:#fdf0d8; border-color:#f0dcb4; color:#8a5a12}
+.cal-head{display:flex; align-items:center; gap:8px; margin:6px 0 10px}
+.cal-head b{flex:1; text-align:center; font-size:.95rem; font-weight:800}
+.cal-head .flip svg{transform:scaleX(-1)}
+.cal-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:4px}
+.cal-grid .wd{text-align:center; font-size:.68rem; font-weight:800; color:var(--muted); padding:4px 0}
+.cal-day{height:38px; border-radius:10px; border:0; background:#f7f2e8; font-family:inherit;
+  font-size:.85rem; font-weight:700; color:var(--ink); cursor:pointer}
+.cal-day.on{background:var(--accent); color:#fff}
+.cal-day.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.cal-day.blank{background:transparent; pointer-events:none}
+.cal-actions{display:flex; gap:8px; margin-top:12px}
+.cal-actions .btn{flex:1}
+.chip-field{flex:1; min-width:88px; height:34px; padding:0 11px; border-radius:99px; border:1px solid var(--line);
+  background:#fff; font-family:inherit; font-size:.78rem; font-weight:700; color:var(--ink)}
+.chip-field::placeholder{color:#bdb5a6; font-weight:600}
+.les-field{flex:1; min-width:0; display:flex; flex-direction:column; gap:4px}
+.les-field > span{font-size:.68rem; font-weight:800; color:var(--muted); padding-inline-start:12px}
+.les-field .chip-field{width:100%; box-sizing:border-box}
+.lesson-btn{position:relative}
+.lesson-btn.on{color:var(--accent-ink); background:var(--accent-soft)}
+.lesson-btn .lp{position:absolute; bottom:-3px; inset-inline-end:-4px; font-style:normal; font-size:.55rem;
+  font-weight:800; background:var(--accent); color:#fff; border-radius:99px; padding:0 4px; line-height:1.5}
+
 .summary{
   background:var(--card); border:1px solid var(--line); border-radius:var(--r);
-  box-shadow:var(--shadow-sm); padding:14px; overflow:hidden;
+  box-shadow:var(--shadow-sm); padding:14px; overflow:hidden; position:relative;
 }
 .summary textarea{
   width:100%; min-height:190px; resize:none; line-height:var(--lh); font-size:.96rem;
@@ -384,11 +428,29 @@ textarea,input{outline:none; border:0; background:transparent}
 .src-ic{background:#f1ece0; color:var(--ink-2)}
 .src-ic svg{width:14px; height:14px}
 
-/* ---------- ink ---------- */
+/* ---------- ink (جوه ورقة الملخص بس) ---------- */
 #ink{position:absolute; top:0; left:0; z-index:5; pointer-events:none; touch-action:none}
 #ink.active{pointer-events:auto; z-index:20; cursor:crosshair}
-.page.drawing .paper-wrap{user-select:none; -webkit-user-select:none}
+.summary.drawing textarea{user-select:none; -webkit-user-select:none}
+/* وانت بترسم، اللمس بره الملخص ما يحددش نص ولا يعدّل حاجة — الرسم بس جوه الورقة */
+body.is-drawing .page{user-select:none; -webkit-user-select:none; pointer-events:none}
+body.is-drawing .summary{pointer-events:auto}
 body.is-drawing .dock{display:none}
+
+/* ---------- الملخص ملء الشاشة ---------- */
+.sum-full{position:fixed; inset:0; z-index:60; background:var(--paper); display:flex; flex-direction:column}
+.sum-full-bar{
+  display:flex; align-items:center; gap:10px; flex:none;
+  padding:calc(var(--safe-t) + 10px) 14px 10px;
+  border-bottom:1px solid rgba(231,223,209,.7); background:rgba(250,246,238,.97);
+}
+.sum-full-bar .grow{flex:1; min-width:0}
+.sum-full-bar h1{margin:0; font-size:1.05rem; font-weight:900; letter-spacing:-.2px}
+.sum-full-bar .sub{font-size:.72rem; color:var(--muted); font-weight:600; margin-top:-2px; min-height:14px}
+.sum-full-body{flex:1; min-height:0; display:flex; justify-content:center; padding:10px 12px calc(var(--safe-b) + 12px)}
+.sum-full .summary{flex:1; display:flex; flex-direction:column; min-height:0; max-width:760px; width:100%}
+.sum-full .summary textarea{flex:1; height:auto !important; min-height:0; overflow:auto}
+body.sum-full{overflow:hidden}
 
 /* ---------- toast ---------- */
 .toast{
@@ -481,8 +543,16 @@ html[data-theme="dark"]{
   --rule:#2e3239;
   --rule-2:#282c33;
   --dot:#3b4149;
+  --due-bg:#241f14;
+  --due-ink:#f0c078;
+  scrollbar-color:#3d3a30 transparent;
+  scrollbar-width:thin;
 }
 html[data-theme="dark"] ::selection{background:#2f4a3c; color:#fff}
+html[data-theme="dark"] ::-webkit-scrollbar{width:9px; height:9px}
+html[data-theme="dark"] ::-webkit-scrollbar-track{background:transparent}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb{background:#3d3a30; border-radius:99px}
+html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover{background:#4a463a}
 html[data-theme="dark"] .topbar{background:var(--topbar-bg); border-bottom-color:var(--topbar-line)}
 html[data-theme="dark"] .icon-btn:active{background:var(--press)}
 html[data-theme="dark"] .bar{background:var(--track)}
@@ -558,9 +628,21 @@ html[data-theme="dark"] .bg-dots{
   background-image:radial-gradient(var(--dot) 1.1px, transparent 1.1px);
 }
 
-/* شريط التمرير في الغامق (في RTL بيطلع على الشمال، وكان فاتح وبيبان كخط أبيض) */
-html[data-theme="dark"]{ scrollbar-color:#3d3a30 transparent; scrollbar-width:thin }
-html[data-theme="dark"] ::-webkit-scrollbar{width:9px; height:9px}
-html[data-theme="dark"] ::-webkit-scrollbar-track{background:transparent}
-html[data-theme="dark"] ::-webkit-scrollbar-thumb{background:#3d3a30; border-radius:99px}
-html[data-theme="dark"] ::-webkit-scrollbar-thumb:hover{background:#4a463a}
+/* الملخص ملء الشاشة */
+html[data-theme="dark"] .sum-full{background:var(--paper)}
+html[data-theme="dark"] .sum-full-bar{background:var(--topbar-bg); border-bottom-color:var(--topbar-line)}
+
+/* تاب الجدول: المواد والفصول والتواريخ */
+html[data-theme="dark"] .subj-name::placeholder{color:var(--placeholder)}
+html[data-theme="dark"] .subj-chaps{border-top-color:var(--line-soft)}
+html[data-theme="dark"] .subj .row.due{background:var(--due-bg)}
+html[data-theme="dark"] .due-tag{background:#3a2a12; color:var(--due-ink)}
+html[data-theme="dark"] .due-tag.now{background:#17301f; color:#8fd7b6}
+html[data-theme="dark"] .date-chip{background:var(--card); color:var(--ink-2)}
+html[data-theme="dark"] .date-chip.empty{color:var(--placeholder)}
+html[data-theme="dark"] .date-chip.due{background:#2e2513; border-color:#4a3c1e; color:var(--due-ink)}
+html[data-theme="dark"] .cal-day{background:#221f18; color:var(--ink)}
+html[data-theme="dark"] .cal-day.on{background:var(--accent); color:#0d1512}
+html[data-theme="dark"] .chip-field{background:var(--card); color:var(--ink)}
+html[data-theme="dark"] .chip-field::placeholder{color:var(--placeholder)}
+html[data-theme="dark"] .lesson-btn .lp{color:#0d1512}
