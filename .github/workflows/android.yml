@@ -77,6 +77,21 @@ jobs:
           chmod +x android/gradlew scripts/build-apk.sh
           bash scripts/build-apk.sh
 
+      # أندرويد بيرفض تحديث أي APK متوقّع بمفتاح مختلف عن المتثبت، والبصمة دي هي
+      # اللي البوابة كمان بتتأكد منها. فبدل ما ننشر ملف مش هيتثبت، البناء يفشل هنا.
+      - name: Check the APK is signed with the Mzakra Wrapper key
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(ls "${ANDROID_HOME}"/build-tools/*/apksigner | head -1)
+          FP=$("$APKSIGNER" verify --print-certs dist/mzakra.apk \
+               | grep -m1 'SHA-1 digest' | sed 's/.*digest: *//' | tr 'A-F' 'a-f' | tr -d ':')
+          echo "APK signing SHA-1: $FP"
+          WANT=a2579349293e28ff2cb4add7212c3440aa611d9c
+          if [ "$FP" != "$WANT" ]; then
+            echo "::error::الـAPK متوقّع بمفتاح مختلف ($FP) مش مفتاح Mzakra Wrapper ($WANT). حدّث MZAKRA_KEYSTORE_B64 و MZAKRA_KEYSTORE_PASS و MZAKRA_KEY_ALIAS من mzakra-wrapper.jks وبعدين أعد البناء."
+            exit 1
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: mzakra-apk
